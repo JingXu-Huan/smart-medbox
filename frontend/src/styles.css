@@ -1,0 +1,267 @@
+:root {
+  font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+  color: #21483b;
+  background: #f7f2e9;
+  font-synthesis: none;
+  line-height: 1.6;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  min-width: 320px;
+}
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+button {
+  font: inherit;
+  cursor: pointer;
+  color: inherit;
+  border: 0;
+  min-height: 48px;
+}
+button:focus-visible,
+a:focus-visible {
+  outline: 3px solid #a84c2b;
+  outline-offset: 5px;
+}
+button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+button:not(:disabled):hover {
+  filter: brightness(0.94);
+}
+::selection {
+  color: #fffaf2;
+  background: #21483b;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+.app {
+  max-width: 1560px;
+  margin: auto;
+  padding: 0 5%;
+}
+header {
+  min-height: 104px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  border-bottom: 1px solid #d9d8c9;
+}
+.brand {
+  font-size: 23px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+.brand span {
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: 0;
+  margin-left: 20px;
+  color: #526355;
+}
+.connection {
+  font-size: 14px;
+  color: #526355;
+}
+.intro {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  padding: 48px 0 18px;
+  gap: 30px;
+}
+h1 {
+  font-size: clamp(30px, 3.2vw, 46px);
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.025em;
+  margin: 0;
+}
+.intro p {
+  color: #526355;
+  margin: 0 4% 4px 0;
+  font-size: 16px;
+}
+.workbench {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 4%;
+  min-height: 550px;
+}
+.visual {
+  position: relative;
+  min-width: 0;
+  align-self: center;
+}
+.scene {
+  height: clamp(360px, 38vw, 580px);
+  width: 100%;
+}
+.scene canvas {
+  display: block;
+  touch-action: none;
+}
+.view-switch {
+  display: flex;
+  gap: 4px;
+  position: absolute;
+  top: 12px;
+  left: 0;
+  z-index: 1;
+}
+.view-switch button {
+  padding: 4px 14px;
+  background: transparent;
+  color: #526355;
+  border-bottom: 2px solid transparent;
+}
+.view-switch button[aria-pressed="true"] {
+  border-bottom-color: #21483b;
+  color: #21483b;
+}
+.visual-hint {
+  color: #526355;
+  font-size: 13px;
+  text-align: center;
+  margin: -4px 0 20px;
+}
+figure {
+  padding-top: 68px;
+  margin: 0;
+  min-height: 450px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+figure img {
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+}
+figcaption {
+  text-align: center;
+  color: #526355;
+  font-size: 13px;
+  margin: 12px 0;
+}
+.controls {
+  padding: 54px 0 12px;
+}
+h2 {
+  font-size: 30px;
+  line-height: 1.3;
+  margin: 0 0 8px;
+  font-weight: 600;
+}
+.slot-state {
+  color: #a84c2b;
+  margin: 0 0 22px;
+}
+.controls > p:not(.slot-state) {
+  color: #526355;
+  font-size: 15px;
+}
+.slots {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin: 25px 0;
+}
+.slots button {
+  border: 1px solid #c5c6b5;
+  background: transparent;
+  border-radius: 9px;
+  font-variant-numeric: tabular-nums;
+}
+.slots button[aria-pressed="true"] {
+  color: #fffaf2;
+  background: #21483b;
+  border-color: #21483b;
+}
+.primary {
+  width: 100%;
+  background: #21483b;
+  color: #fffaf2;
+  border-radius: 9px;
+  min-height: 54px;
+}
+.hardware-keys {
+  margin: 18px 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.hardware-keys button {
+  border-radius: 9px;
+  background: #e9e4d8;
+}
+.controls .local-note {
+  font-size: 13px;
+  margin-top: 22px;
+  line-height: 1.8;
+}
+footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 25px 0;
+  margin-top: 24px;
+  border-top: 1px solid #d9d8c9;
+  color: #526355;
+  font-size: 12px;
+}
+.fallback {
+  padding: 130px 30px;
+}
+@media (max-width: 850px) {
+  .intro {
+    display: block;
+    padding-top: 30px;
+  }
+  .intro p {
+    margin-top: 20px;
+  }
+  .workbench {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .controls {
+    padding: 12px 0;
+    max-width: 540px;
+    width: 100%;
+    margin: auto;
+  }
+  .scene {
+    height: 400px;
+  }
+  .brand span {
+    display: block;
+    margin-left: 0;
+  }
+  header {
+    min-height: 95px;
+  }
+  .connection {
+    max-width: 130px;
+    text-align: right;
+  }
+  footer {
+    flex-direction: column;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+  }
+}

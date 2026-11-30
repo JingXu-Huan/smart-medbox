@@ -1,0 +1,54 @@
+# 智能药盒虚拟仿真系统
+
+面向居家老年用药人与授权监护人的毕业设计。以六仓 Web3D 药盒验证处方核对、计划发布、设备执行、取药确认及异常追溯。
+
+当前为 **工程骨架与协议 v0.1**，包含本地六仓交互演示、只读项目 API、模块边界、数据库迁移、容器配置和 CI。登录、计划发布、MQTT 业务连接、离线补传、库存报表及 AI 尚待实现；演示操作不写入医疗或业务记录。
+
+## 技术栈
+
+| 层次 | 技术 |
+| --- | --- |
+| Web 前端 | React、TypeScript、Vite |
+| 3D 仿真 | Three.js |
+| 业务后端 | Java 21、Spring Boot |
+| 消息代理与协议 | EMQX、MQTT 5.0 |
+| 浏览器设备连接 | MQTT over WSS |
+| 后续实体设备 | MQTT over TLS |
+| 数据库 | PostgreSQL |
+| AI | 后端调用外部模型 API |
+| 部署 | Docker Compose |
+
+## 本地启动
+
+前端（Node.js 24）：
+
+```powershell
+cd frontend
+npm ci
+npm run dev
+```
+
+打开 http://localhost:5173 。默认是独立本地演示，选择药仓、打开或合盖、确认演示操作、查看产品效果图，不会自动连接 MQTT。
+
+后端（JDK 21，Maven Wrapper）：
+
+```powershell
+cd backend
+.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local"
+```
+
+`local` 为无数据库骨架配置。访问 http://localhost:8080/api/v1/project 或 `/actuator/health`。启动持久化环境参见 [部署说明](docs/deployment.md)。
+
+## 文档入口
+
+- [产品定义](PRODUCT.md) · [产品设计要求](docs/product-design.md)
+- [架构](docs/architecture.md) · [技术决策](docs/decisions.md)
+- [前端约束](docs/frontend.md) · [后端约束](docs/backend.md)
+- [六个 MQTT 主题及消息契约](docs/protocol/mqtt-v0.1.md)
+- [数据设计](docs/data-model.md) · [验证计划](docs/acceptance.md)
+- [开发路线](docs/roadmap.md) · [部署](docs/deployment.md)
+- [项目约束](AGENTS.md) · [贡献](CONTRIBUTING.md)
+
+首版 FE-01 至 FE-07 为计划范围，验收数值均为目标。仿真页面保持运行时才评估离线调度；浏览器关闭、休眠、后台限频及实体硬件性能均不在仿真保证范围内。开仓动作、人工取药确认与实际服药是不同概念。
+
+产品概念图由项目发起者提供，仅作为设计参考。原始课程文件及个人信息不进入公开仓库。项目代码采用 MIT，第三方组件遵守各自许可证。

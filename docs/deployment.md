@@ -9,12 +9,14 @@
 ```powershell
 Copy-Item .env.example .env
 # 在本地修改 .env 中的密码和节点 cookie
-docker compose up --build -d
+docker compose up --build -d --wait --wait-timeout 120
 ```
 
 前端 http://localhost:8088 ，API http://localhost:8080/api/v1/project ，EMQX管理端 http://localhost:18083 。数据库没有宿主端口。开发调试 MQTT 1883／WS 8083 仅绑定 loopback，所有 MQTT 客户端当前被拒绝。
 
 镜像使用明确版本系列，更新时重新核对官方发行说明和许可证；EMQX5.8配置仅作本地骨架基线，上线前评估受支持版本。当前环境未启动 Docker Engine，不能声称整套容器已运行。
+
+PostgreSQL、后端和EMQX带健康检查；前端和Broker等待后端就绪后启动。`--wait`等待实际就绪，避免容器进程刚创建就被当作服务可用。
 
 ## WSS 与 TLS 的后续接入
 

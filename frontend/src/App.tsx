@@ -26,14 +26,6 @@ export function App() {
         <span className="connection">{apiStatus}</span>
       </header>
       <main id="main">
-        <section className="intro">
-          <h1>六仓药盒，直接交互</h1>
-          <p>
-            点击药仓与盒上按键，体验开盖、定位与确认。
-            <br />
-            当前操作仅用于本地演示。
-          </p>
-        </section>
         <section className="visual" aria-label="药盒预览">
           <div className="view-switch" role="group" aria-label="预览方式">
             <button

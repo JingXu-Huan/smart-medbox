@@ -8,7 +8,7 @@ export function App() {
   return (
     <div className="app">
       <main id="main">
-        <section className="visual" aria-label="药盒预览">
+        <section className="visual" data-view={view} aria-label="药盒预览">
           <div className="view-switch" role="group" aria-label="预览方式">
             <button
               aria-pressed={view === "model"}

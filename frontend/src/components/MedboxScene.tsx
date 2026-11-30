@@ -17,6 +17,7 @@ import {
   type SlotId,
 } from "../device/model";
 import { PointerGesture, type PickAction } from "./pointerGesture";
+import { getMedboxFrameDistance } from "./cameraFrame";
 
 function keyboardAction(
   event: KeyboardEvent,
@@ -85,8 +86,6 @@ export function MedboxScene({
     const controls = new OrbitControls(camera, canvas);
     controls.target.set(0, 1.3, 0);
     controls.enablePan = false;
-    controls.minDistance = 9;
-    controls.maxDistance = 20;
     controls.maxPolarAngle = Math.PI * 0.46;
     controls.update();
     const room = new RoomEnvironment();
@@ -205,45 +204,50 @@ export function MedboxScene({
     canvas.addEventListener("pointerleave", pointerLeave);
     canvas.addEventListener("keydown", keyDown);
     canvas.addEventListener("blur", blur);
+    let framing = false,
+      sized = false;
+    const frameView = (zoomRatio?: number) => {
+      if (framing) return;
+      framing = true;
+      const distance = camera.position.distanceTo(controls.target);
+      const direction = camera.position
+        .clone()
+        .sub(controls.target)
+        .normalize();
+      const minimum = getMedboxFrameDistance(
+        camera,
+        controls.target,
+        Math.max(1, host.clientWidth),
+        Math.max(1, host.clientHeight),
+      );
+      controls.minDistance = minimum;
+      controls.maxDistance = minimum * 2.5;
+      camera.position
+        .copy(controls.target)
+        .addScaledVector(
+          direction,
+          THREE.MathUtils.clamp(
+            zoomRatio === undefined ? distance : minimum * zoomRatio,
+            minimum,
+            controls.maxDistance,
+          ),
+        );
+      controls.update();
+      framing = false;
+    };
+    const cameraChanged = () => frameView();
+    controls.addEventListener("change", cameraChanged);
     const resize = () => {
+      const zoomRatio = sized
+        ? camera.position.distanceTo(controls.target) / controls.minDistance
+        : 1.08;
       const width = Math.max(1, host.clientWidth),
         height = Math.max(1, host.clientHeight);
       renderer.setSize(width, height);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
-      const direction = camera.position
-        .clone()
-        .sub(controls.target)
-        .normalize();
-      const right = new THREE.Vector3(1, 0, 0).applyQuaternion(
-        camera.quaternion,
-      );
-      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
-      const tangent = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-      let distance = 0;
-      // Fit the body and raised lids separately: the front panel never reaches lid height.
-      const bounds = [
-        { xs: [-4.5, 4.5], ys: [0, 1.95], zs: [-3.2, 3.25] },
-        { xs: [-4.1, 4.1], ys: [1.95, 4.05], zs: [-3.1, 1.2] },
-      ];
-      for (const { xs, ys, zs } of bounds)
-        for (const x of xs)
-          for (const y of ys)
-            for (const z of zs) {
-              const offset = new THREE.Vector3(x, y, z).sub(controls.target);
-              distance = Math.max(
-                distance,
-                offset.dot(direction) +
-                  Math.abs(offset.dot(right)) / (tangent * camera.aspect),
-                offset.dot(direction) + Math.abs(offset.dot(up)) / tangent,
-              );
-            }
-      camera.position
-        .copy(controls.target)
-        .addScaledVector(direction, distance * 1.04);
-      controls.minDistance = distance * 0.65;
-      controls.maxDistance = distance * 2;
-      controls.update();
+      frameView(zoomRatio);
+      sized = true;
     };
     const observer = new ResizeObserver(resize);
     observer.observe(host);
@@ -328,6 +332,7 @@ export function MedboxScene({
       canvas.removeEventListener("keydown", keyDown);
       canvas.removeEventListener("blur", blur);
       canvas.removeEventListener("webglcontextlost", contextLost);
+      controls.removeEventListener("change", cameraChanged);
       controls.dispose();
       const geometries = new Set<THREE.BufferGeometry>(),
         materials = new Set<THREE.Material>();

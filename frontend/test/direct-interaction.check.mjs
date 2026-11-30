@@ -2,11 +2,44 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { initialState, demoReducer } from "../src/device/model.ts";
 import { PointerGesture } from "../src/components/pointerGesture.ts";
+import * as THREE from "three";
+import {
+  getMedboxFrameDistance,
+  medboxFramePoints,
+} from "../src/components/cameraFrame.ts";
 
 const toggle = (state, slot) => demoReducer(state, { type: "toggle", slot });
 const key = (state, key) => demoReducer(state, { type: "key", key });
 const point = (x, y, pointerId = 1) => ({ clientX: x, clientY: y, pointerId });
 const lid = { type: "toggle", slot: 2 };
+
+test("closest camera framing keeps the body and raised lids visible across aspect ratios and rotations", () => {
+  for (const [width, height, position] of [
+    [914, 773, [3.8, 14, 17]],
+    [390, 844, [3.8, 14, 17]],
+    [1600, 650, [14, 8, 12]],
+    [914, 773, [18, 4, 0]],
+    [390, 844, [0.01, 24, 0.01]],
+  ]) {
+    const target = new THREE.Vector3(0, 1.3, 0);
+    const camera = new THREE.PerspectiveCamera(35, width / height, 0.1, 100);
+    camera.position.set(...position);
+    camera.lookAt(target);
+    const distance = getMedboxFrameDistance(camera, target, width, height);
+    const direction = camera.position.clone().sub(target).normalize();
+    camera.position.copy(target).addScaledVector(direction, distance);
+    camera.updateMatrixWorld();
+    for (const point of medboxFramePoints) {
+      const projected = point.clone().project(camera);
+      assert.ok(
+        Math.abs(projected.x) <= 1 &&
+          Math.abs(projected.y) <= 1 &&
+          Math.abs(projected.z) <= 1,
+        `clipped at ${width}x${height}, view ${position}`,
+      );
+    }
+  }
+});
 
 test("two lids stay independent when opening, browsing and returning", () => {
   let state = toggle(toggle(initialState, 1), 2);

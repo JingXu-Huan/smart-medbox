@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { MedboxScene } from "./components/MedboxScene";
+import { useSoundFeedback } from "./components/useSoundFeedback";
 import { initialState, selectSlot } from "./device/model";
 import { getProjectInfo } from "./services/project";
 
@@ -17,9 +18,24 @@ export function App() {
   }, []);
   const [state, setState] = useState(initialState);
   const [view, setView] = useState<"model" | "concept">("model");
-  const change = (slot: number) => setState(selectSlot(slot));
-  const confirm = () =>
-    setState((s) => (s.open ? { ...s, confirmed: true } : s));
+  const sound = useSoundFeedback();
+  const change = (slot: number) => {
+    setState(selectSlot(slot));
+    sound.play("select");
+  };
+  const toggleLid = () => {
+    setState((s) => ({ ...s, open: !s.open, confirmed: false }));
+    sound.play(state.open ? "close" : "open");
+  };
+  const confirm = () => {
+    if (!state.open || state.confirmed) return;
+    setState((s) => ({ ...s, confirmed: true }));
+    sound.play("confirm");
+  };
+  const back = () => {
+    setState(selectSlot(state.selected));
+    sound.play("back");
+  };
   return (
     <div className="app">
       <header>
@@ -96,12 +112,7 @@ export function App() {
                 </button>
               ))}
             </div>
-            <button
-              className="primary"
-              onClick={() =>
-                setState((s) => ({ ...s, open: !s.open, confirmed: false }))
-              }
-            >
+            <button className="primary" onClick={toggleLid}>
               {state.open ? "合上药仓" : "打开药仓"}
             </button>
             <div
@@ -129,10 +140,24 @@ export function App() {
               >
                 下翻
               </button>
-              <button onClick={() => setState(selectSlot(state.selected))}>
-                返回
-              </button>
+              <button onClick={back}>返回</button>
             </div>
+            <button
+              className="sound-toggle"
+              aria-label="声音反馈"
+              aria-pressed={sound.enabled}
+              aria-describedby="sound-hint"
+              onClick={sound.toggle}
+            >
+              声音反馈：{sound.enabled ? "开" : "关"}
+            </button>
+            <p id="sound-hint" className="sound-hint" role="status">
+              {!sound.enabled
+                ? "已静音，仍可查看文字与定位灯提示。"
+                : sound.unavailable
+                  ? "当前浏览器无法播放提示音，文字操作仍可用。"
+                  : "选仓、开合盖与确认时播放轻柔提示音。"}
+            </p>
             <p className="local-note">
               本地演示操作不会生成取药记录。联网计划、离线队列及业务确认将在后续接入。
             </p>

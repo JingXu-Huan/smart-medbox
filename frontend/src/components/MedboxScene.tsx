@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
-import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import {
+  createMedboxModel,
+  createContactShadow,
+  drawDeviceScreen,
+  deviceKeys,
+} from "./medboxModel";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import {
   describeSlot,
@@ -11,40 +17,6 @@ import {
   type SlotId,
 } from "../device/model";
 import { PointerGesture, type PickAction } from "./pointerGesture";
-
-const deviceKeys: readonly { key: DeviceKey; label: string }[] = [
-  { key: "up", label: "上翻" },
-  { key: "confirm", label: "确认" },
-  { key: "down", label: "下翻" },
-  { key: "back", label: "返回" },
-];
-
-function label(
-  text: string,
-  width: number,
-  height: number,
-  background: string,
-) {
-  const canvas = document.createElement("canvas");
-  canvas.width = 384;
-  canvas.height = 256;
-  const ctx = canvas.getContext("2d")!;
-  ctx.fillStyle = background;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = "#342d24";
-  ctx.font = `bold ${text.length === 1 ? 244 : 176}px sans-serif`;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(text, 192, 128);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  const mesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(width, height),
-    new THREE.MeshBasicMaterial({ map: texture }),
-  );
-  mesh.rotation.x = -Math.PI / 2;
-  return mesh;
-}
 
 function keyboardAction(
   event: KeyboardEvent,
@@ -88,8 +60,9 @@ export function MedboxScene({
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setClearColor(0xf0e8da, 0);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 0.88;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     const canvas = renderer.domElement;
     canvas.tabIndex = 0;
     canvas.setAttribute("role", "application");
@@ -108,135 +81,50 @@ export function MedboxScene({
     host.appendChild(canvas);
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100);
-    camera.position.set(4, 8.5, 11);
+    camera.position.set(3.8, 14, 17);
     const controls = new OrbitControls(camera, canvas);
-    controls.target.set(0, 0.65, 0);
+    controls.target.set(0, 1.3, 0);
     controls.enablePan = false;
     controls.minDistance = 9;
     controls.maxDistance = 20;
     controls.maxPolarAngle = Math.PI * 0.46;
     controls.update();
-    scene.add(new THREE.HemisphereLight(0xffffff, 0xb4ab95, 2));
-    const sun = new THREE.DirectionalLight(0xfff3dd, 2.6);
-    sun.position.set(-4, 10, 6);
+    const room = new RoomEnvironment();
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const environment = pmrem.fromScene(room, 0.05);
+    scene.environment = environment.texture;
+    scene.environmentIntensity = 0.6;
+    room.dispose();
+    pmrem.dispose();
+    scene.add(new THREE.HemisphereLight(0xfff8ed, 0xb8a487, 0.35));
+    const sun = new THREE.DirectionalLight(0xfff0d8, 2.6);
+    sun.position.set(-6, 11, 8);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.normalBias = 0.02;
+    sun.shadow.bias = -0.0002;
     Object.assign(sun.shadow.camera, {
-      left: -7,
-      right: 7,
-      top: 7,
-      bottom: -7,
+      left: -9,
+      right: 9,
+      top: 9,
+      bottom: -9,
     });
     scene.add(sun);
-    const base = new THREE.Mesh(
-      new RoundedBoxGeometry(6.8, 0.9, 5.7, 5, 0.3),
-      new THREE.MeshStandardMaterial({ color: 0xe7d6bf, roughness: 0.6 }),
-    );
-    base.castShadow = true;
-    base.receiveShadow = true;
-    scene.add(base);
-    const pickRoots: THREE.Object3D[] = [base];
-    const pivots: THREE.Group[] = [],
-      lids: THREE.MeshStandardMaterial[] = [],
-      lamps: THREE.MeshStandardMaterial[] = [];
-    for (const slot of slotIds) {
-      const i = slot - 1,
-        x = ((i % 3) - 1) * 2.12,
-        z = Math.floor(i / 3) * 1.7 - 1.55;
-      const action: PickAction = { type: "toggle", slot };
-      const well = new THREE.Mesh(
-        new RoundedBoxGeometry(1.96, 0.12, 1.56, 3, 0.1),
-        new THREE.MeshStandardMaterial({ color: 0xbda98e }),
-      );
-      well.position.set(x, 0.47, z);
-      well.userData.action = action;
-      scene.add(well);
-      pickRoots.push(well);
-      const pivot = new THREE.Group();
-      pivot.position.set(x, 0.58, z - 0.76);
-      pivot.userData.action = action;
-      const material = new THREE.MeshStandardMaterial({
-        color: 0xf1e5d5,
-        roughness: 0.65,
-        emissive: 0x254635,
-      });
-      const lid = new THREE.Mesh(
-        new RoundedBoxGeometry(1.96, 0.12, 1.53, 4, 0.1),
-        material,
-      );
-      lid.position.z = 0.76;
-      lid.castShadow = true;
-      pivot.add(lid);
-      const number = label(String(slot), 0.6, 0.45, "#f1e5d5");
-      number.position.set(-0.55, 0.066, 0.38);
-      pivot.add(number);
-      const insideNumber = label(String(slot), 0.6, 0.45, "#f1e5d5");
-      insideNumber.position.set(0, -0.066, 1.18);
-      insideNumber.rotation.x = Math.PI / 2;
-      pivot.add(insideNumber);
-      scene.add(pivot);
-      pickRoots.push(pivot);
-      pivots.push(pivot);
-      lids.push(material);
-      const lamp = new THREE.MeshStandardMaterial({
-        color: 0xe9d8bc,
-        emissive: 0xffcf84,
-        emissiveIntensity: 0,
-      });
-      const lightBar = new THREE.Mesh(
-        new THREE.BoxGeometry(0.8, 0.04, 0.07),
-        lamp,
-      );
-      lightBar.position.set(x, 0.54, z + 0.66);
-      scene.add(lightBar);
-      lamps.push(lamp);
-    }
-    const screenCanvas = document.createElement("canvas");
-    screenCanvas.width = 1024;
-    screenCanvas.height = 384;
+    const model = createMedboxModel();
+    const {
+      root,
+      pickRoots,
+      pivots,
+      lids,
+      lamps,
+      wellLights,
+      keys,
+      screenCanvas,
+      screenTexture,
+    } = model;
     const screenContext = screenCanvas.getContext("2d")!;
-    const screenTexture = new THREE.CanvasTexture(screenCanvas);
-    screenTexture.colorSpace = THREE.SRGBColorSpace;
-    const screen = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.6, 1.15),
-      new THREE.MeshBasicMaterial({ map: screenTexture }),
-    );
-    screen.rotation.x = -Math.PI / 2;
-    screen.position.set(-1.1, 0.46, 1.98);
-    scene.add(screen);
-    pickRoots.push(screen);
-    const keys = deviceKeys.map(({ key, label: text }, i) => {
-      const group = new THREE.Group();
-      group.position.set(
-        1.35 + (i % 2) * 0.96,
-        0.52,
-        1.61 + Math.floor(i / 2) * 0.81,
-      );
-      group.userData.action = { type: "key", key } satisfies PickAction;
-      const material = new THREE.MeshStandardMaterial({
-        color: 0xeee1cd,
-        roughness: 0.7,
-      });
-      const button = new THREE.Mesh(
-        new RoundedBoxGeometry(0.82, 0.14, 0.68, 3, 0.08),
-        material,
-      );
-      button.castShadow = true;
-      const textMesh = label(text, 0.7, 0.44, "#eee1cd");
-      textMesh.position.y = 0.076;
-      group.add(button, textMesh);
-      scene.add(group);
-      pickRoots.push(group);
-      return { key, group, material };
-    });
-    const floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(200, 200),
-      new THREE.ShadowMaterial({ opacity: 0.13 }),
-    );
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.y = -0.47;
-    floor.receiveShadow = true;
-    scene.add(floor);
+    scene.add(root);
+    scene.add(createContactShadow());
     const raycaster = new THREE.Raycaster(),
       pointer = new THREE.Vector2();
     const pick = (event: PointerEvent): PickAction | null => {
@@ -332,18 +220,23 @@ export function MedboxScene({
       const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
       const tangent = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
       let distance = 0;
-      // Include raised lids in the bounds, and fit both landscape and portrait views.
-      for (const x of [-3.6, 3.6])
-        for (const y of [-0.5, 2.4])
-          for (const z of [-3, 3]) {
-            const offset = new THREE.Vector3(x, y, z).sub(controls.target);
-            distance = Math.max(
-              distance,
-              offset.dot(direction) +
-                Math.abs(offset.dot(right)) / (tangent * camera.aspect),
-              offset.dot(direction) + Math.abs(offset.dot(up)) / tangent,
-            );
-          }
+      // Fit the body and raised lids separately: the front panel never reaches lid height.
+      const bounds = [
+        { xs: [-4.5, 4.5], ys: [0, 1.95], zs: [-3.2, 3.25] },
+        { xs: [-4.1, 4.1], ys: [1.95, 4.05], zs: [-3.1, 1.2] },
+      ];
+      for (const { xs, ys, zs } of bounds)
+        for (const x of xs)
+          for (const y of ys)
+            for (const z of zs) {
+              const offset = new THREE.Vector3(x, y, z).sub(controls.target);
+              distance = Math.max(
+                distance,
+                offset.dot(direction) +
+                  Math.abs(offset.dot(right)) / (tangent * camera.aspect),
+                offset.dot(direction) + Math.abs(offset.dot(up)) / tangent,
+              );
+            }
       camera.position
         .copy(controls.target)
         .addScaledVector(direction, distance * 1.04);
@@ -356,60 +249,47 @@ export function MedboxScene({
     resize();
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     let frame = 0,
+      lastFrame = performance.now(),
       lastScreenState: DemoState | null = null,
       lastMinute = "";
-    const render = () => {
+    const render = (now: number) => {
+      const elapsed = Math.min((now - lastFrame) / 1000, 1);
+      lastFrame = now;
+      const lidEase = 1 - Math.exp(-10.5 * elapsed);
+      const keyEase = 1 - Math.exp(-30 * elapsed);
       const s = current.current.state;
       const minute = new Date().toLocaleTimeString("zh-CN", {
         hour: "2-digit",
         minute: "2-digit",
       });
       if (lastScreenState !== s || minute !== lastMinute) {
-        screenContext.fillStyle = "#ffe4b9";
-        screenContext.fillRect(0, 0, 1024, 384);
-        screenContext.fillStyle = "#342d24";
-        screenContext.textAlign = "left";
-        screenContext.font = "bold 64px sans-serif";
-        screenContext.fillText(minute, 40, 80);
-        screenContext.textAlign = "right";
-        screenContext.font = "36px sans-serif";
-        screenContext.fillText("本地演示", 980, 75);
-        screenContext.textAlign = "center";
-        screenContext.font = "bold 83px sans-serif";
-        const slot = s.slots[s.selected];
-        screenContext.fillText(
-          `${s.selected}号仓 · ${slot.confirmed ? "已确认" : slot.open ? "已打开" : "已合盖"}`,
-          512,
-          210,
-        );
-        screenContext.font = "36px sans-serif";
-        screenContext.fillText(s.notice, 512, 325, 950);
+        drawDeviceScreen(screenContext, s, minute);
         screenTexture.needsUpdate = true;
         lastScreenState = s;
         lastMinute = minute;
       }
       slotIds.forEach((slot, i) => {
-        const target = s.slots[slot].open ? -1.65 : 0;
+        const target = s.slots[slot].open ? -1.75 : 0;
         pivots[i].rotation.x = reduced.matches
           ? target
-          : THREE.MathUtils.lerp(pivots[i].rotation.x, target, 0.16);
-        lamps[i].emissiveIntensity = s.slots[slot].open ? 2.5 : 0;
+          : THREE.MathUtils.lerp(pivots[i].rotation.x, target, lidEase);
+        lamps[i].emissiveIntensity = s.slots[slot].open ? 3.2 : 0;
+        wellLights[i].intensity = s.slots[slot].open ? 1.2 : 0;
         lids[i].emissiveIntensity =
           (hover?.type === "toggle" && hover.slot === slot) ||
           s.selected === slot
-            ? 0.15
+            ? 0.025
             : 0;
       });
-      if (pointers.size === 0 && performance.now() > pressedUntil)
-        pressed = null;
-      keys.forEach(({ key, group, material }) => {
+      if (pointers.size === 0 && now > pressedUntil) pressed = null;
+      keys.forEach(({ key, group, material, restZ }) => {
         const target =
-          pressed?.type === "key" && pressed.key === key ? 0.48 : 0.52;
-        group.position.y = reduced.matches
+          restZ - (pressed?.type === "key" && pressed.key === key ? 0.035 : 0);
+        group.position.z = reduced.matches
           ? target
-          : THREE.MathUtils.lerp(group.position.y, target, 0.4);
+          : THREE.MathUtils.lerp(group.position.z, target, keyEase);
         material.color.setHex(
-          hover?.type === "key" && hover.key === key ? 0xd4d9c9 : 0xeee1cd,
+          hover?.type === "key" && hover.key === key ? 0xeeddc7 : 0xe5d5bf,
         );
       });
       canvas.style.cursor = gesture.isDragging
@@ -417,6 +297,13 @@ export function MedboxScene({
         : hover
           ? "pointer"
           : "grab";
+      const hovered = hover;
+      canvas.title =
+        hovered?.type === "key"
+          ? (deviceKeys.find((item) => item.key === hovered.key)?.label ?? "")
+          : hovered?.type === "toggle"
+            ? `${hovered.slot}号药仓 · 点击开合`
+            : "拖动旋转 · 滚轮缩放";
       renderer.render(scene, camera);
       frame = requestAnimationFrame(render);
     };
@@ -427,7 +314,7 @@ export function MedboxScene({
       setFailed(true);
     };
     canvas.addEventListener("webglcontextlost", contextLost);
-    render();
+    render(performance.now());
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
@@ -451,10 +338,14 @@ export function MedboxScene({
         }
       });
       geometries.forEach((geometry) => geometry.dispose());
+      const textures = new Set<THREE.Texture>();
       materials.forEach((material) => {
-        (material as THREE.MeshBasicMaterial).map?.dispose();
+        for (const value of Object.values(material))
+          if (value instanceof THREE.Texture) textures.add(value);
         material.dispose();
       });
+      textures.forEach((texture) => texture.dispose());
+      environment.dispose();
       sun.shadow.dispose();
       renderer.dispose();
       canvas.remove();

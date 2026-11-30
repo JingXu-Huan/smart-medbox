@@ -118,6 +118,7 @@ export function MedboxScene({
       lids,
       lamps,
       wellLights,
+      slotGlows,
       keys,
       screenCanvas,
       screenTexture,
@@ -269,6 +270,7 @@ export function MedboxScene({
         lastMinute = minute;
       }
       slotIds.forEach((slot, i) => {
+        slotGlows[i].visible = s.selected === slot;
         const target = s.slots[slot].open ? -1.75 : 0;
         pivots[i].rotation.x = reduced.matches
           ? target

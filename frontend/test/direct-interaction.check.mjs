@@ -23,10 +23,20 @@ test("closed lid cannot be confirmed; reopening starts a fresh demo", () => {
   assert.equal(key(initialState, "confirm").slots[2].confirmed, false);
   let state = key(toggle(initialState, 2), "confirm");
   assert.equal(state.slots[2].confirmed, true);
+  assert.equal(state.slots[2].open, false);
   state = toggle(state, 2);
-  assert.equal(state.slots[2].confirmed, true);
-  state = toggle(state, 2);
+  assert.equal(state.slots[2].open, true);
   assert.equal(state.slots[2].confirmed, false);
+});
+test("confirmation closes only the displayed slot and repeat confirmation is stable", () => {
+  const before = toggle(toggle(initialState, 1), 2);
+  const state = key(before, "confirm");
+  assert.equal(state.selected, 2);
+  assert.equal(state.slots[2].open, false);
+  assert.equal(state.slots[2].confirmed, true);
+  assert.equal(state.slots[1].open, true);
+  assert.equal(before.slots[2].open, true);
+  assert.deepEqual(key(state, "confirm"), state);
 });
 test("four keys wrap through slots without resetting other lids", () => {
   const state = toggle(initialState, 6);

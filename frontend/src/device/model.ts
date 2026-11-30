@@ -71,11 +71,13 @@ export function demoReducer(state: DemoState, action: DemoAction): DemoState {
             ...state,
             slots: {
               ...state.slots,
-              [state.selected]: { ...slot, confirmed: true },
+              [state.selected]: { ...slot, open: false, confirmed: true },
             },
-            notice: "已确认演示，不生成取药记录",
+            notice: "已确认并合盖，不生成取药记录",
           }
-        : { ...state, notice: "请先打开当前药仓，再按确认" };
+        : slot.confirmed
+          ? state
+          : { ...state, notice: "请先打开当前药仓，再按确认" };
     case "back":
       return {
         ...state,

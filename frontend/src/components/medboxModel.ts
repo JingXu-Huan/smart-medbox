@@ -195,6 +195,54 @@ function caseWall() {
   return geometry;
 }
 
+function createSlotGlow() {
+  const group = new THREE.Group();
+  const canvas = document.createElement("canvas");
+  const scale = 256,
+    width = 2.95,
+    depth = 2.6;
+  canvas.width = Math.round(width * scale);
+  canvas.height = Math.round(depth * scale);
+  const ctx = canvas.getContext("2d")!;
+  ctx.strokeStyle = "rgba(255, 204, 132, 0.7)";
+  ctx.lineWidth = 0.065 * scale;
+  ctx.filter = "blur(11px)";
+  ctx.beginPath();
+  ctx.roundRect(
+    ((width - 2.51) / 2) * scale,
+    ((depth - 2.15) / 2) * scale,
+    2.51 * scale,
+    2.15 * scale,
+    0.32 * scale,
+  );
+  ctx.stroke();
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const halo = new THREE.Mesh(
+    new THREE.PlaneGeometry(width, depth),
+    new THREE.MeshBasicMaterial({
+      map: texture,
+      transparent: true,
+      depthWrite: false,
+      toneMapped: false,
+    }),
+  );
+  halo.rotation.x = -Math.PI / 2;
+  halo.position.y = 0.002;
+  const band = new THREE.Mesh(
+    extrude(ring(2.53, 2.17, 0.025, 0.33), 0.01, 0.005),
+    new THREE.MeshBasicMaterial({
+      color: 0xffefd2,
+      transparent: true,
+      opacity: 0.95,
+      depthWrite: false,
+      toneMapped: false,
+    }),
+  );
+  group.add(halo, band);
+  return group;
+}
+
 export function createMedboxModel() {
   const root = new THREE.Group();
   const grain = plasticGrain();
@@ -269,6 +317,8 @@ export function createMedboxModel() {
     lids: THREE.MeshPhysicalMaterial[] = [];
   const lamps: THREE.MeshStandardMaterial[] = [],
     wellLights: THREE.PointLight[] = [];
+  const slotGlows: THREE.Group[] = [];
+  const glowTemplate = createSlotGlow();
   const pillMaterial = new THREE.MeshStandardMaterial({
     color: 0xf9f4e9,
     roughness: 0.72,
@@ -313,6 +363,15 @@ export function createMedboxModel() {
       cup.add(pill);
     }
     root.add(cup);
+    const glow = glowTemplate.clone();
+    glow.position.set(x, 1.94, z);
+    glow.visible = false;
+    // Decorative light must not intercept picking through its transparent center.
+    glow.traverse((object) => {
+      if (object instanceof THREE.Mesh) object.raycast = () => {};
+    });
+    root.add(glow);
+    slotGlows.push(glow);
     const pivot = new THREE.Group();
     pivot.position.set(x, 1.8, z - 0.94);
     pivot.userData.action = action;
@@ -488,6 +547,7 @@ export function createMedboxModel() {
     lids,
     lamps,
     wellLights,
+    slotGlows,
     keys,
     screenCanvas,
     screenTexture,

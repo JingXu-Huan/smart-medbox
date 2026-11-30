@@ -417,7 +417,8 @@ export function createMedboxModel() {
       toneMapped: false,
     }),
   );
-  screen.position.set(-1.65, 0, 0.135);
+  // Keep the display ahead of the inset's bevel, whose front reaches z = 0.135.
+  screen.position.set(-1.65, 0, 0.15);
   panel.add(screen);
   const glass = new THREE.Mesh(
     new THREE.PlaneGeometry(3.81, 1.16),
@@ -431,7 +432,7 @@ export function createMedboxModel() {
       depthWrite: false,
     }),
   );
-  glass.position.set(-1.65, 0, 0.145);
+  glass.position.set(-1.65, 0, 0.16);
   panel.add(glass);
 
   const keys = deviceKeys.map(({ key }, i) => {

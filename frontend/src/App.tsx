@@ -1,30 +1,12 @@
-import { useEffect, useReducer, useState } from "react";
+import { useReducer, useState } from "react";
 import { MedboxScene } from "./components/MedboxScene";
 import { demoReducer, describeSlot, initialState } from "./device/model";
-import { getProjectInfo } from "./services/project";
 
 export function App() {
-  const [apiStatus, setApiStatus] = useState("正在检测 API 骨架");
-  useEffect(() => {
-    const controller = new AbortController();
-    getProjectInfo(controller.signal)
-      .then(() => setApiStatus("API 骨架已连接 · MQTT 未接入"))
-      .catch(() => {
-        if (!controller.signal.aborted)
-          setApiStatus("API 未连接 · 本地演示可用");
-      });
-    return () => controller.abort();
-  }, []);
   const [state, dispatch] = useReducer(demoReducer, initialState);
   const [view, setView] = useState<"model" | "concept">("model");
   return (
     <div className="app">
-      <header>
-        <a className="brand" href="#main">
-          智能药盒<span>六仓虚拟仿真</span>
-        </a>
-        <span className="connection">{apiStatus}</span>
-      </header>
       <main id="main">
         <section className="visual" aria-label="药盒预览">
           <div className="view-switch" role="group" aria-label="预览方式">
@@ -65,10 +47,6 @@ export function App() {
           </p>
         </section>
       </main>
-      <footer>
-        <span>本地演示不生成取药记录</span>
-        <span>毕业设计工程骨架 v0.1</span>
-      </footer>
     </div>
   );
 }

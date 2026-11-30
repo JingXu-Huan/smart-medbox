@@ -355,7 +355,7 @@ export function MedboxScene({
     <div className="scene" ref={mount}>
       {failed && (
         <div className="fallback">
-          <p>三维视图暂不可用，可在此操作药仓。</p>
+          <p>本地演示：三维视图暂不可用，可在此操作药仓。</p>
           <p role="status">
             {describeSlot(state)}。{state.notice}
           </p>

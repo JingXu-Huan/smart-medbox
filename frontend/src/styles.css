@@ -12,8 +12,7 @@ body {
   margin: 0;
   min-width: 320px;
 }
-button,
-a {
+button {
   -webkit-tap-highlight-color: transparent;
 }
 button {
@@ -24,7 +23,6 @@ button {
   min-height: 48px;
 }
 button:focus-visible,
-a:focus-visible,
 .scene canvas:focus-visible {
   outline: 3px solid #a84c2b;
   outline-offset: 4px;
@@ -36,38 +34,10 @@ button:not(:disabled):hover {
   color: #fffaf2;
   background: #21483b;
 }
-a {
-  color: inherit;
-  text-decoration: none;
-}
 .app {
   max-width: 1440px;
   margin: auto;
   padding: 0 5%;
-}
-header {
-  min-height: 88px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  border-bottom: 1px solid #d9d8c9;
-}
-.brand {
-  font-size: 23px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-}
-.brand span {
-  font-size: 14px;
-  font-weight: 400;
-  letter-spacing: 0;
-  margin-left: 20px;
-  color: #526355;
-}
-.connection {
-  font-size: 14px;
-  color: #526355;
 }
 .visual {
   position: relative;
@@ -127,15 +97,6 @@ figcaption {
   font-size: 13px;
   margin: 12px 0;
 }
-footer {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 20px 0;
-  border-top: 1px solid #d9d8c9;
-  color: #526355;
-  font-size: 12px;
-}
 .sr-only {
   position: absolute;
   width: 1px;
@@ -172,23 +133,10 @@ footer {
   .scene {
     height: 420px;
   }
-  .brand span {
-    display: block;
-    margin-left: 0;
-  }
-  .connection {
-    max-width: 130px;
-    text-align: right;
-    font-size: 12px;
-  }
   .visual-hint {
     max-width: 300px;
     margin: 0 auto 20px;
     line-height: 1.8;
-  }
-  footer {
-    flex-direction: column;
-    gap: 4px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

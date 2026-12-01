@@ -1,6 +1,12 @@
-import type { DemoAction } from "../device/model";
+import type { DeviceKey, MedicineKind, SlotId } from "../device/model";
 
-export type PickAction = Exclude<DemoAction, { type: "select" }>;
+export type PickAction =
+  | { type: "toggle"; slot: SlotId }
+  | { type: "well"; slot: SlotId }
+  | { type: "pill"; slot: SlotId; index: number }
+  | { type: "key"; key: DeviceKey }
+  | { type: "pick"; medicine: MedicineKind }
+  | { type: "screen" };
 interface Point {
   pointerId: number;
   clientX: number;
@@ -8,7 +14,20 @@ interface Point {
 }
 function targetId(action: PickAction | null) {
   if (!action) return null;
-  return action.type === "toggle" ? `slot:${action.slot}` : `key:${action.key}`;
+  switch (action.type) {
+    case "toggle":
+      return `slot:${action.slot}`;
+    case "well":
+      return `well:${action.slot}`;
+    case "pill":
+      return `pill:${action.slot}:${action.index}`;
+    case "key":
+      return `key:${action.key}`;
+    case "pick":
+      return `tray:${action.medicine}`;
+    case "screen":
+      return "screen";
+  }
 }
 
 // Remember maximum movement, including a drag that returns to its starting point.

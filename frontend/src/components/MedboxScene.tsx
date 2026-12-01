@@ -10,23 +10,40 @@ import {
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import {
   describeSlot,
+  feedbackCues,
+  formatWeight,
+  medicineCatalog,
+  medicineKinds,
   slotIds,
   type DemoAction,
   type DemoState,
   type DeviceKey,
+  type MedicineKind,
   type SlotId,
 } from "../device/model";
 import { PointerGesture, type PickAction } from "./pointerGesture";
 import { getMedboxFrameDistance } from "./cameraFrame";
+import { MedboxAudio } from "./medboxAudio";
 
 function keyboardAction(
   event: KeyboardEvent,
-  selected: SlotId,
+  state: DemoState,
 ): DemoAction | null {
   if (event.altKey || event.ctrlKey || event.metaKey) return null;
   if (/^[1-6]$/.test(event.key))
     return { type: "select", slot: Number(event.key) as SlotId };
-  if (event.key === " ") return { type: "toggle", slot: selected };
+  if (event.key === " ") return { type: "toggle", slot: state.selected };
+  if (event.key === "Escape" && state.holding !== null) return { type: "drop" };
+  const lower = event.key.toLowerCase();
+  const trayKeys: Record<string, MedicineKind> = {
+    q: "tablet",
+    w: "capsule",
+    e: "oval",
+  };
+  if (trayKeys[lower]) return { type: "pick", medicine: trayKeys[lower] };
+  if (lower === "p" && state.holding !== null)
+    return { type: "place", slot: state.selected };
+  if (event.key === "Backspace") return { type: "take", slot: state.selected };
   const keys: Record<string, DeviceKey> = {
     ArrowUp: "up",
     ArrowDown: "down",
@@ -36,19 +53,72 @@ function keyboardAction(
   return keys[event.key] ? { type: "key", key: keys[event.key] } : null;
 }
 
+function resolvePick(
+  picked: Exclude<PickAction, { type: "screen" }>,
+  state: DemoState,
+): DemoAction {
+  switch (picked.type) {
+    case "toggle":
+      return { type: "toggle", slot: picked.slot };
+    case "key":
+      return { type: "key", key: picked.key };
+    case "pick":
+      return { type: "pick", medicine: picked.medicine };
+    case "well":
+      return state.holding !== null
+        ? { type: "place", slot: picked.slot }
+        : { type: "toggle", slot: picked.slot };
+    case "pill":
+      return state.holding !== null
+        ? { type: "place", slot: picked.slot }
+        : { type: "take", slot: picked.slot, index: picked.index };
+  }
+}
+
 export function MedboxScene({
   state,
   onAction,
+  onScreenClick,
+  soundOn = true,
 }: {
   state: DemoState;
   onAction: (action: DemoAction) => void;
+  onScreenClick?: () => void;
+  soundOn?: boolean;
 }) {
   const mount = useRef<HTMLDivElement>(null);
-  const current = useRef({ state, onAction });
+  const audio = useRef<MedboxAudio | null>(null);
+  // Play feedback inside the user gesture, then hand the action to the app.
+  const act = (action: DemoAction) => {
+    audio.current?.play(feedbackCues(current.current.state, action));
+    current.current.onAction(action);
+  };
+  const openScreenConfig = () => {
+    audio.current?.play(["key"]);
+    current.current.onScreenClick?.();
+  };
+  const current = useRef({
+    state,
+    onAction,
+    onScreenClick,
+    act,
+    openScreenConfig,
+  });
   const [failed, setFailed] = useState(false);
   useEffect(() => {
-    current.current = { state, onAction };
-  }, [state, onAction]);
+    current.current = { state, onAction, onScreenClick, act, openScreenConfig };
+  });
+  useEffect(() => {
+    const player = new MedboxAudio();
+    audio.current = player;
+    return () => {
+      player.dispose();
+      audio.current = null;
+    };
+  }, []);
+  useEffect(() => {
+    if (audio.current) audio.current.enabled = soundOn;
+  }, [soundOn]);
   useEffect(() => {
     const host = mount.current!;
     let renderer: THREE.WebGLRenderer;
@@ -69,7 +139,7 @@ export function MedboxScene({
     canvas.setAttribute("role", "application");
     canvas.setAttribute(
       "aria-label",
-      "六仓药盒：点击仓盖开合，点击盒上四个按键操作",
+      "六仓药盒与药物托盘：点击仓盖开合，点击托盘拾取药物放入药仓，点击盒上四个按键操作",
     );
     canvas.setAttribute(
       "aria-describedby",
@@ -77,14 +147,14 @@ export function MedboxScene({
     );
     canvas.setAttribute(
       "aria-keyshortcuts",
-      "1 2 3 4 5 6 Space ArrowUp ArrowDown Enter Escape",
+      "1 2 3 4 5 6 Space ArrowUp ArrowDown Enter Escape q w e p Backspace",
     );
     host.appendChild(canvas);
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100);
-    camera.position.set(3.8, 14, 17);
+    camera.position.set(4.8, 15.2, 18.6);
     const controls = new OrbitControls(camera, canvas);
-    controls.target.set(0, 1.3, 0);
+    controls.target.set(0.95, 1.25, 0);
     controls.enablePan = false;
     controls.maxPolarAngle = Math.PI * 0.46;
     controls.update();
@@ -104,7 +174,7 @@ export function MedboxScene({
     sun.shadow.bias = -0.0002;
     Object.assign(sun.shadow.camera, {
       left: -9,
-      right: 9,
+      right: 11,
       top: 9,
       bottom: -9,
     });
@@ -119,6 +189,9 @@ export function MedboxScene({
       wellLights,
       slotGlows,
       keys,
+      trays,
+      syncSlotPills,
+      setHoverPreview,
       screenCanvas,
       screenTexture,
     } = model;
@@ -166,11 +239,15 @@ export function MedboxScene({
     };
     const pointerUp = (event: PointerEvent) => {
       pointers.delete(event.pointerId);
-      const action = gesture.finish(event, pick(event));
-      if (action) {
-        pressed = action;
+      const picked = gesture.finish(event, pick(event));
+      if (picked) {
+        pressed = picked;
         pressedUntil = performance.now() + 150;
-        current.current.onAction(action);
+        if (picked.type === "screen") {
+          current.current.openScreenConfig();
+        } else {
+          current.current.act(resolvePick(picked, current.current.state));
+        }
       } else pressed = null;
     };
     const pointerCancel = (event: PointerEvent) => {
@@ -189,13 +266,14 @@ export function MedboxScene({
       hover = null;
     };
     const keyDown = (event: KeyboardEvent) => {
-      const action = keyboardAction(event, current.current.state.selected);
+      const action = keyboardAction(event, current.current.state);
       if (!action) return;
       event.preventDefault();
       if (event.repeat && !["ArrowUp", "ArrowDown"].includes(event.key)) return;
-      pressed = action.type === "select" ? null : action;
+      pressed =
+        action.type === "key" || action.type === "toggle" ? action : null;
       pressedUntil = performance.now() + 150;
-      current.current.onAction(action);
+      current.current.act(action);
     };
     canvas.addEventListener("pointerdown", pointerDown, true);
     canvas.addEventListener("pointermove", pointerMove, true);
@@ -268,13 +346,17 @@ export function MedboxScene({
         minute: "2-digit",
       });
       if (lastScreenState !== s || minute !== lastMinute) {
+        if (lastScreenState !== s) syncSlotPills(s);
         drawDeviceScreen(screenContext, s, minute);
         screenTexture.needsUpdate = true;
         lastScreenState = s;
         lastMinute = minute;
       }
       slotIds.forEach((slot, i) => {
-        slotGlows[i].visible = s.selected === slot;
+        const active = s.selected === slot;
+        slotGlows[i].band.color.setHex(active ? 0xfff3dc : 0xd3c2a9);
+        slotGlows[i].band.emissiveIntensity = active ? 1.65 : 0;
+        slotGlows[i].halo.visible = active;
         const target = s.slots[slot].open ? -1.75 : 0;
         pivots[i].rotation.x = reduced.matches
           ? target
@@ -282,11 +364,36 @@ export function MedboxScene({
         lamps[i].emissiveIntensity = s.slots[slot].open ? 3.2 : 0;
         wellLights[i].intensity = s.slots[slot].open ? 1.2 : 0;
         lids[i].emissiveIntensity =
-          (hover?.type === "toggle" && hover.slot === slot) ||
-          s.selected === slot
+          (hover?.type === "toggle" && hover.slot === slot) || active
             ? 0.025
             : 0;
       });
+      trays.forEach(({ medicine, material, band, halo }) => {
+        const active = s.holding === medicine;
+        band.color.setHex(active ? 0xfff3dc : 0xd3c2a9);
+        band.emissiveIntensity = active ? 1.55 : 0;
+        halo.visible = active;
+        material.emissiveIntensity =
+          active || (hover?.type === "pick" && hover.medicine === medicine)
+            ? 0.03
+            : 0;
+      });
+      if (
+        s.holding !== null &&
+        hover &&
+        (hover.type === "well" || hover.type === "pill") &&
+        s.slots[hover.slot].open &&
+        (s.slots[hover.slot].pills.length === 0 ||
+          s.slots[hover.slot].medicine === s.holding)
+      ) {
+        setHoverPreview(
+          hover.slot,
+          s.holding,
+          s.slots[hover.slot].pills.length,
+        );
+      } else {
+        setHoverPreview(null, null, 0);
+      }
       if (pointers.size === 0 && now > pressedUntil) pressed = null;
       keys.forEach(({ key, group, material, restZ }) => {
         const target =
@@ -307,9 +414,19 @@ export function MedboxScene({
       canvas.title =
         hovered?.type === "key"
           ? (deviceKeys.find((item) => item.key === hovered.key)?.label ?? "")
-          : hovered?.type === "toggle"
-            ? `${hovered.slot}号药仓 · 点击开合`
-            : "拖动旋转 · 滚轮缩放";
+          : hovered?.type === "screen"
+            ? `点击设置 ${s.selected}号药仓装填药物`
+            : hovered?.type === "toggle"
+              ? `${hovered.slot}号药仓 · 点击开合`
+              : hovered?.type === "pick"
+                ? `${medicineCatalog[hovered.medicine].name}（${formatWeight(medicineCatalog[hovered.medicine].weightGrams)}）· ${s.holding === hovered.medicine ? "点击放回" : "点击拾取"}`
+                : hovered?.type === "well" || hovered?.type === "pill"
+                  ? s.holding !== null
+                    ? `${hovered.slot}号药仓 · 点击放入${medicineCatalog[s.holding].name}`
+                    : hovered.type === "pill"
+                      ? `${hovered.slot}号药仓 · 点击取出药物`
+                      : `${hovered.slot}号药仓 · 点击合盖`
+                  : "拖动旋转 · 滚轮缩放";
       renderer.render(scene, camera);
       frame = requestAnimationFrame(render);
     };
@@ -372,20 +489,42 @@ export function MedboxScene({
             aria-label="替代药仓操作"
           >
             {slotIds.map((slot) => (
-              <button
-                key={slot}
-                onClick={() => onAction({ type: "toggle", slot })}
-              >
+              <button key={slot} onClick={() => act({ type: "toggle", slot })}>
                 {slot}号仓 · {state.slots[slot].open ? "合盖" : "开盖"}
               </button>
             ))}
           </div>
           <div className="fallback-keys" role="group" aria-label="替代按键操作">
             {deviceKeys.map(({ key, label: text }) => (
-              <button key={key} onClick={() => onAction({ type: "key", key })}>
+              <button key={key} onClick={() => act({ type: "key", key })}>
                 {text}
               </button>
             ))}
+          </div>
+          <div
+            className="fallback-trays"
+            role="group"
+            aria-label="替代药物托盘"
+          >
+            {medicineKinds.map((medicine) => {
+              const info = medicineCatalog[medicine];
+              return (
+                <button
+                  key={medicine}
+                  onClick={() =>
+                    act({ type: "place", slot: state.selected, medicine })
+                  }
+                >
+                  放入{info.name}（{formatWeight(info.weightGrams)}）
+                </button>
+              );
+            })}
+            <button onClick={() => act({ type: "take", slot: state.selected })}>
+              取出当前仓一粒药
+            </button>
+            <button onClick={openScreenConfig}>
+              设置{state.selected}号仓装填药物
+            </button>
           </div>
         </div>
       )}

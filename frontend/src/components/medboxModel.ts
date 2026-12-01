@@ -1,6 +1,16 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { slotIds, type DemoState, type DeviceKey } from "../device/model";
+import {
+  formatWeight,
+  medicineCatalog,
+  medicineKinds,
+  slotIds,
+  slotWeightGrams,
+  type DemoState,
+  type DeviceKey,
+  type MedicineKind,
+  type SlotId,
+} from "../device/model";
 import type { PickAction } from "./pointerGesture";
 
 export const deviceKeys: readonly { key: DeviceKey; label: string }[] = [
@@ -87,33 +97,42 @@ function plasticGrain() {
 
 function marking(text: string, width: number, height: number, key?: DeviceKey) {
   const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 512;
+  canvas.width = 512;
+  canvas.height = key ? 360 : 512;
   const ctx = canvas.getContext("2d")!;
-  ctx.fillStyle = ctx.strokeStyle = "#4b443a";
+  const ink = key === "confirm" ? "#21483b" : "#4b443a";
+  ctx.fillStyle = ctx.strokeStyle = ink;
   if (key) {
-    ctx.lineWidth = 24;
+    ctx.lineWidth = 22;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     ctx.beginPath();
     if (key === "up" || key === "down") {
       const sign = key === "up" ? 1 : -1;
-      ctx.moveTo(256, 256 + sign * 100);
-      ctx.lineTo(256, 256 - sign * 100);
-      ctx.moveTo(166, 256 - sign * 10);
-      ctx.lineTo(256, 256 - sign * 100);
-      ctx.lineTo(346, 256 - sign * 10);
+      const cy = 128;
+      ctx.moveTo(256, cy + sign * 62);
+      ctx.lineTo(256, cy - sign * 62);
+      ctx.moveTo(196, cy - sign * 4);
+      ctx.lineTo(256, cy - sign * 62);
+      ctx.lineTo(316, cy - sign * 4);
     } else if (key === "confirm") {
-      ctx.moveTo(145, 262);
-      ctx.lineTo(221, 335);
-      ctx.lineTo(374, 170);
+      ctx.moveTo(186, 134);
+      ctx.lineTo(234, 180);
+      ctx.lineTo(332, 78);
     } else {
-      ctx.moveTo(370, 256);
-      ctx.lineTo(150, 256);
-      ctx.moveTo(245, 160);
-      ctx.lineTo(150, 256);
-      ctx.lineTo(245, 352);
+      ctx.moveTo(324, 128);
+      ctx.lineTo(188, 128);
+      ctx.moveTo(246, 72);
+      ctx.lineTo(188, 128);
+      ctx.lineTo(246, 184);
     }
     ctx.stroke();
+    if (text) {
+      ctx.font = "600 88px 'Microsoft YaHei', 'PingFang SC', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, 256, 282);
+    }
   } else {
     ctx.font = "400 380px Arial, sans-serif";
     ctx.textAlign = "center";
@@ -195,25 +214,53 @@ function caseWall() {
   return geometry;
 }
 
-function createSlotGlow() {
-  const group = new THREE.Group();
+function trayLabel(text: string, width: number, height: number) {
   const canvas = document.createElement("canvas");
-  const scale = 256,
-    width = 2.95,
-    depth = 2.6;
+  canvas.width = 512;
+  canvas.height = 144;
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "#4b443a";
+  ctx.font = "600 72px 'Microsoft YaHei', 'PingFang SC', sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, 256, 76, 480);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.Mesh(
+    new THREE.PlaneGeometry(width, height),
+    new THREE.MeshBasicMaterial({
+      map: texture,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      toneMapped: false,
+    }),
+  );
+}
+
+function createSurfaceHalo(
+  width: number,
+  depth: number,
+  innerWidth: number,
+  innerDepth: number,
+  radius: number,
+) {
+  const canvas = document.createElement("canvas");
+  const scale = 256;
   canvas.width = Math.round(width * scale);
   canvas.height = Math.round(depth * scale);
   const ctx = canvas.getContext("2d")!;
-  ctx.strokeStyle = "rgba(255, 204, 132, 0.7)";
-  ctx.lineWidth = 0.065 * scale;
-  ctx.filter = "blur(11px)";
+  ctx.strokeStyle = "rgba(255, 198, 118, 0.55)";
+  ctx.lineWidth = 0.08 * scale;
+  ctx.filter = "blur(10px)";
   ctx.beginPath();
   ctx.roundRect(
-    ((width - 2.51) / 2) * scale,
-    ((depth - 2.15) / 2) * scale,
-    2.51 * scale,
-    2.15 * scale,
-    0.32 * scale,
+    ((width - innerWidth) / 2) * scale,
+    ((depth - innerDepth) / 2) * scale,
+    innerWidth * scale,
+    innerDepth * scale,
+    radius * scale,
   );
   ctx.stroke();
   const texture = new THREE.CanvasTexture(canvas);
@@ -224,24 +271,38 @@ function createSlotGlow() {
       map: texture,
       transparent: true,
       depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
       toneMapped: false,
     }),
   );
   halo.rotation.x = -Math.PI / 2;
-  halo.position.y = 0.002;
-  const band = new THREE.Mesh(
-    extrude(ring(2.53, 2.17, 0.025, 0.33), 0.01, 0.005),
-    new THREE.MeshBasicMaterial({
-      color: 0xffefd2,
-      transparent: true,
-      opacity: 0.95,
-      depthWrite: false,
-      toneMapped: false,
-    }),
-  );
-  group.add(halo, band);
-  return group;
+  halo.raycast = () => {};
+  return halo;
 }
+
+const SLOT_PILL_LAYOUT: readonly { dx: number; dz: number; rotY: number }[] = [
+  { dx: -0.46, dz: -0.32, rotY: 0.22 },
+  { dx: 0.02, dz: -0.35, rotY: -0.45 },
+  { dx: 0.48, dz: -0.28, rotY: 0.65 },
+  { dx: -0.44, dz: 0.26, rotY: -0.3 },
+  { dx: 0.04, dz: 0.3, rotY: 0.5 },
+  { dx: 0.46, dz: 0.24, rotY: -0.55 },
+];
+
+const TRAY_PILL_LAYOUT: readonly { dx: number; dz: number; rotY: number }[] = [
+  { dx: -0.42, dz: -0.26, rotY: 0.35 },
+  { dx: 0.05, dz: -0.28, rotY: -0.4 },
+  { dx: 0.46, dz: -0.22, rotY: 0.7 },
+  { dx: -0.22, dz: 0.14, rotY: -0.55 },
+  { dx: 0.28, dz: 0.16, rotY: 0.2 },
+];
+
+const PILL_HALF_HEIGHT: Record<MedicineKind, number> = {
+  tablet: 0.065,
+  capsule: 0.11,
+  oval: 0.08,
+};
 
 export function createMedboxModel() {
   const root = new THREE.Group();
@@ -276,7 +337,7 @@ export function createMedboxModel() {
 
   const shellShape = outline(8.5, 5.9, 0.5);
   for (const { x, z } of centers) {
-    const hole = outline(2.36, 2.02, 0.25);
+    const hole = outline(2.32, 1.96, 0.25);
     const points = hole
       .getPoints(48)
       .map((point) => new THREE.Vector2(point.x + x, point.y - z));
@@ -317,13 +378,48 @@ export function createMedboxModel() {
     lids: THREE.MeshPhysicalMaterial[] = [];
   const lamps: THREE.MeshStandardMaterial[] = [],
     wellLights: THREE.PointLight[] = [];
-  const slotGlows: THREE.Group[] = [];
-  const glowTemplate = createSlotGlow();
-  const pillMaterial = new THREE.MeshStandardMaterial({
+  const slotGlows: {
+    band: THREE.MeshStandardMaterial;
+    halo: THREE.Mesh;
+  }[] = [];
+  const pillGroups: THREE.Group[] = [];
+  const haloTemplate = createSurfaceHalo(2.74, 2.38, 2.44, 2.08, 0.29);
+
+  const tabletMaterial = new THREE.MeshStandardMaterial({
     color: 0xf9f4e9,
     roughness: 0.72,
   });
-  const pillGeometry = new THREE.LatheGeometry(
+  const capsuleWarmMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0xb5663b,
+    roughness: 0.34,
+    clearcoat: 0.35,
+  });
+  const capsuleCreamMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0xf6ede0,
+    roughness: 0.38,
+    clearcoat: 0.32,
+  });
+  const ovalMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0x7e9b7c,
+    roughness: 0.36,
+    clearcoat: 0.35,
+  });
+  const ghostTabletMaterial = tabletMaterial.clone();
+  const ghostCapsuleWarm = capsuleWarmMaterial.clone();
+  const ghostCapsuleCream = capsuleCreamMaterial.clone();
+  const ghostOvalMaterial = ovalMaterial.clone();
+  for (const mat of [
+    ghostTabletMaterial,
+    ghostCapsuleWarm,
+    ghostCapsuleCream,
+    ghostOvalMaterial,
+  ]) {
+    mat.transparent = true;
+    mat.opacity = 0.55;
+    mat.depthWrite = false;
+  }
+
+  const tabletGeometry = new THREE.LatheGeometry(
     [
       new THREE.Vector2(0, -0.065),
       new THREE.Vector2(0.16, -0.065),
@@ -334,11 +430,68 @@ export function createMedboxModel() {
     ],
     32,
   );
+  const capsuleHalfPoints: THREE.Vector2[] = [
+    new THREE.Vector2(0, 0),
+    new THREE.Vector2(0.11, 0),
+    new THREE.Vector2(0.11, 0.14),
+  ];
+  for (let step = 1; step <= 8; step++) {
+    const angle = (step / 8) * (Math.PI / 2);
+    capsuleHalfPoints.push(
+      new THREE.Vector2(Math.cos(angle) * 0.11, 0.14 + Math.sin(angle) * 0.11),
+    );
+  }
+  const capsuleHalfGeometry = new THREE.LatheGeometry(capsuleHalfPoints, 24);
+  const ovalGeometry = new THREE.SphereGeometry(0.18, 24, 16);
+  ovalGeometry.scale(1.32, 0.45, 0.82);
+
+  const createPillObject = (kind: MedicineKind, ghost = false) => {
+    const group = new THREE.Group();
+    if (kind === "tablet") {
+      const mesh = surface(
+        tabletGeometry,
+        ghost ? ghostTabletMaterial : tabletMaterial,
+      );
+      if (ghost) mesh.castShadow = mesh.receiveShadow = false;
+      group.add(mesh);
+    } else if (kind === "capsule") {
+      const top = surface(
+        capsuleHalfGeometry,
+        ghost ? ghostCapsuleWarm : capsuleWarmMaterial,
+      );
+      const bottom = surface(
+        capsuleHalfGeometry,
+        ghost ? ghostCapsuleCream : capsuleCreamMaterial,
+      );
+      bottom.rotation.x = Math.PI;
+      if (ghost) {
+        top.castShadow = top.receiveShadow = false;
+        bottom.castShadow = bottom.receiveShadow = false;
+      }
+      const inner = new THREE.Group();
+      inner.rotation.z = Math.PI / 2;
+      inner.add(top, bottom);
+      group.add(inner);
+    } else {
+      const mesh = surface(
+        ovalGeometry,
+        ghost ? ghostOvalMaterial : ovalMaterial,
+      );
+      if (ghost) mesh.castShadow = mesh.receiveShadow = false;
+      group.add(mesh);
+    }
+    if (ghost) {
+      group.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) obj.raycast = () => {};
+      });
+    }
+    return group;
+  };
 
   for (const { slot, x, z } of centers) {
-    const action: PickAction = { type: "toggle", slot };
+    const lidAction: PickAction = { type: "toggle", slot };
     const cup = new THREE.Group();
-    cup.userData.action = action;
+    cup.userData.action = { type: "well", slot } satisfies PickAction;
     const liner = surface(
       extrude(ring(2.3, 1.96, 0.07, 0.23), 0.92, 0.025),
       trayMaterial,
@@ -357,24 +510,44 @@ export function createMedboxModel() {
     );
     seal.position.set(x, 1.71, z);
     cup.add(seal);
-    for (const offset of [-0.29, 0.29]) {
-      const pill = surface(pillGeometry, pillMaterial);
-      pill.position.set(x + offset, 1.06, z - 0.32);
-      cup.add(pill);
-    }
     root.add(cup);
-    const glow = glowTemplate.clone();
-    glow.position.set(x, 1.94, z);
-    glow.visible = false;
-    // Decorative light must not intercept picking through its transparent center.
-    glow.traverse((object) => {
-      if (object instanceof THREE.Mesh) object.raycast = () => {};
+    const pillGroup = new THREE.Group();
+    pillGroup.position.set(x, 0, z);
+    root.add(pillGroup);
+    pillGroups.push(pillGroup);
+
+    // Physical LED light-guide strip embedded flush into the shell deck (y = 1.81) around the compartment rim.
+    const bandGeometry = extrude(ring(2.49, 2.13, 0.048, 0.3), 0.014, 0.005);
+    const bandPositions = bandGeometry.getAttribute("position");
+    for (let i = 0; i < bandPositions.count; i++) {
+      const bx = bandPositions.getX(i) + x;
+      const by = bandPositions.getY(i) + 1.801;
+      const bz = bandPositions.getZ(i) + z;
+      bandPositions.setXYZ(i, bx, by, slopeFront(bz, by));
+    }
+    bandGeometry.computeVertexNormals();
+    const bandMaterial = new THREE.MeshStandardMaterial({
+      color: 0xd3c2a9,
+      roughness: 0.34,
+      metalness: 0,
+      emissive: 0xffbd63,
+      emissiveIntensity: 0,
     });
-    root.add(glow);
-    slotGlows.push(glow);
+    const bandMesh = new THREE.Mesh(bandGeometry, bandMaterial);
+    bandMesh.receiveShadow = true;
+    bandMesh.raycast = () => {};
+    root.add(bandMesh);
+
+    const halo = haloTemplate.clone();
+    halo.position.set(x, 1.812, z);
+    halo.visible = false;
+    halo.raycast = () => {};
+    root.add(halo);
+    slotGlows.push({ band: bandMaterial, halo });
+
     const pivot = new THREE.Group();
-    pivot.position.set(x, 1.8, z - 0.94);
-    pivot.userData.action = action;
+    pivot.position.set(x, 1.8, z - 0.91);
+    pivot.userData.action = lidAction;
     const material = new THREE.MeshPhysicalMaterial({
       color: 0xe5d7c3,
       roughness: 0.48,
@@ -387,38 +560,38 @@ export function createMedboxModel() {
       emissiveIntensity: 0,
     });
     const lid = surface(
-      extrude(outline(2.39, 2.05, 0.28, true), 0.085, 0.035),
+      extrude(outline(2.31, 1.95, 0.25, true), 0.08, 0.03),
       material,
     );
-    lid.position.set(0, 0.015, 0.94);
+    lid.position.set(0, 0.012, 0.91);
     pivot.add(lid);
     const inside = surface(
-      extrude(outline(2.21, 1.85, 0.23), 0.05, 0.025),
+      extrude(outline(2.16, 1.8, 0.21), 0.05, 0.025),
       shellMaterial,
     );
-    inside.position.set(0, -0.075, 0.94);
+    inside.position.set(0, -0.075, 0.91);
     pivot.add(inside);
     const number = marking(String(slot), 0.38, 0.38);
     number.rotation.x = -Math.PI / 2;
-    number.position.set(-0.78, 0.14, 0.36);
+    number.position.set(-0.75, 0.132, 0.35);
     pivot.add(number);
     const insideNumber = marking(String(slot), 0.42, 0.42);
     insideNumber.rotation.x = Math.PI / 2;
-    insideNumber.position.set(0, -0.103, 1.46);
+    insideNumber.position.set(0, -0.103, 1.41);
     pivot.add(insideNumber);
-    for (const offset of [-0.79, 0.79]) {
+    for (const offset of [-0.74, 0.74]) {
       const hinge = surface(
-        new THREE.CylinderGeometry(0.105, 0.105, 0.36, 24),
+        new THREE.CylinderGeometry(0.095, 0.095, 0.34, 24),
         hingeMaterial,
       );
       hinge.rotation.z = Math.PI / 2;
-      hinge.position.set(x + offset, 1.8, z - 0.94);
+      hinge.position.set(x + offset, 1.795, z - 0.91);
       root.add(hinge);
       const tab = surface(
-        new RoundedBoxGeometry(0.26, 0.13, 0.24, 3, 0.045),
+        new RoundedBoxGeometry(0.25, 0.12, 0.22, 3, 0.042),
         hingeMaterial,
       );
-      tab.position.set(offset, 0.01, 0.13);
+      tab.position.set(offset, 0.01, 0.12);
       pivot.add(tab);
     }
     root.add(pivot);
@@ -455,13 +628,13 @@ export function createMedboxModel() {
     extrude(outline(4.2, 1.48, 0.25), 0.06, 0.035, false),
     bezelMaterial,
   );
-  bezel.position.set(-1.65, 0, 0.01);
+  bezel.position.set(-1.3, 0, 0.01);
   panel.add(bezel);
   const screenInset = surface(
     extrude(outline(3.98, 1.27, 0.2), 0.025, 0.02, false),
     new THREE.MeshStandardMaterial({ color: 0x72614e, roughness: 0.48 }),
   );
-  screenInset.position.set(-1.65, 0, 0.09);
+  screenInset.position.set(-1.3, 0, 0.09);
   panel.add(screenInset);
   const screenCanvas = document.createElement("canvas");
   screenCanvas.width = 1536;
@@ -477,7 +650,8 @@ export function createMedboxModel() {
     }),
   );
   // Keep the display ahead of the inset's bevel, whose front reaches z = 0.135.
-  screen.position.set(-1.65, 0, 0.15);
+  screen.position.set(-1.3, 0, 0.15);
+  screen.userData.action = { type: "screen" } satisfies PickAction;
   panel.add(screen);
   const glass = new THREE.Mesh(
     new THREE.PlaneGeometry(3.81, 1.16),
@@ -491,14 +665,15 @@ export function createMedboxModel() {
       depthWrite: false,
     }),
   );
-  glass.position.set(-1.65, 0, 0.16);
+  glass.position.set(-1.3, 0, 0.16);
+  glass.raycast = () => {};
   panel.add(glass);
 
-  const keys = deviceKeys.map(({ key }, i) => {
-    const x = 1.05 + (i % 2) * 0.91,
-      y = i < 2 ? 0.36 : -0.36;
+  const keys = deviceKeys.map(({ key, label }, i) => {
+    const x = 1.62 + (i % 2) * 1.14,
+      y = i < 2 ? 0.4 : -0.4;
     const socket = surface(
-      extrude(outline(0.83, 0.71, 0.17), 0.03, 0.018, false),
+      extrude(outline(1.04, 0.74, 0.19), 0.032, 0.02, false),
       bezelMaterial,
     );
     socket.position.set(x, y, 0.035);
@@ -508,38 +683,169 @@ export function createMedboxModel() {
     group.userData.action = { type: "key", key } satisfies PickAction;
     const material = new THREE.MeshPhysicalMaterial({
       color: 0xe5d5bf,
-      roughness: 0.5,
+      roughness: 0.48,
       bumpMap: grain,
       bumpScale: 0.004,
-      clearcoat: 0.18,
+      clearcoat: 0.22,
     });
     const button = surface(
-      extrude(outline(0.76, 0.64, 0.16), 0.075, 0.025, false),
+      extrude(outline(0.96, 0.66, 0.17), 0.082, 0.028, false),
       material,
     );
-    const icon = marking("", 0.39, 0.39, key);
-    icon.position.z = 0.105;
+    const icon = marking(label, 0.82, 0.56, key);
+    icon.position.z = 0.114;
     group.add(button, icon);
     panel.add(group);
     return { key, group, material, restZ: 0.09 };
   });
-  const holeMaterial = new THREE.MeshStandardMaterial({
-    color: 0x433e34,
-    roughness: 0.95,
+
+  // Subtle recessed acoustic slot grille placed cleanly on the left side flank.
+  const speaker = new THREE.Group();
+  speaker.position.set(-4.382, 1.02, 0.05);
+  speaker.rotation.y = -Math.PI / 2;
+  const speakerSlotMaterial = new THREE.MeshStandardMaterial({
+    color: 0x5c5245,
+    roughness: 0.9,
   });
-  for (let row = 0; row < 3; row++)
-    for (let col = 0; col < 5; col++) {
-      const hole = surface(new THREE.CircleGeometry(0.043, 20), holeMaterial);
-      hole.position.set(2.75 + col * 0.18, 0.2 - row * 0.2, 0.045);
-      panel.add(hole);
-      const rim = surface(
-        new THREE.TorusGeometry(0.044, 0.009, 6, 20),
-        bezelMaterial,
-      );
-      rim.position.copy(hole.position);
-      rim.position.z += 0.004;
-      panel.add(rim);
+  const speakerRecess = surface(
+    extrude(outline(1.56, 0.42, 0.18), 0.008, 0.006, false),
+    sealMaterial,
+  );
+  speakerRecess.receiveShadow = true;
+  speakerRecess.castShadow = false;
+  speaker.add(speakerRecess);
+  const slotGeo = extrude(outline(0.055, 0.24, 0.026), 0.004, 0.002, false);
+  for (let i = 0; i < 7; i++) {
+    const slotMesh = new THREE.Mesh(slotGeo, speakerSlotMaterial);
+    slotMesh.position.set(-0.54 + i * 0.18, 0, 0.011);
+    speaker.add(slotMesh);
+  }
+  root.add(speaker);
+  // Three medicine tray dishes positioned cleanly to the right of the medbox.
+  const trayHaloTemplate = createSurfaceHalo(2.26, 1.78, 2.02, 1.55, 0.29);
+  const trayBaseGeo = extrude(outline(2.15, 1.68, 0.32), 0.12, 0.03);
+  const trayRimGeo = extrude(ring(2.15, 1.68, 0.12, 0.32), 0.13, 0.025);
+  const trayBandGeo = extrude(ring(2.08, 1.61, 0.05, 0.29), 0.012, 0.004);
+  const trayFloorGeo = extrude(outline(1.89, 1.42, 0.22), 0.03, 0.015);
+  const trays = medicineKinds.map((medicine, i) => {
+    const x = 6.15,
+      z = (i - 1) * 1.98;
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+    group.userData.action = { type: "pick", medicine } satisfies PickAction;
+    const material = new THREE.MeshPhysicalMaterial({
+      color: 0xe3d5c0,
+      roughness: 0.52,
+      metalness: 0,
+      bumpMap: grain,
+      bumpScale: 0.006,
+      clearcoat: 0.12,
+      clearcoatRoughness: 0.65,
+      emissive: 0x6d6046,
+      emissiveIntensity: 0,
+    });
+    const base = surface(trayBaseGeo, material);
+    base.position.y = 0.03;
+    const rim = surface(trayRimGeo, material);
+    rim.position.y = 0.15;
+    const innerFloor = surface(trayFloorGeo, trayMaterial);
+    innerFloor.position.y = 0.15;
+    const bandMaterial = new THREE.MeshStandardMaterial({
+      color: 0xd3c2a9,
+      roughness: 0.34,
+      metalness: 0,
+      emissive: 0xffbd63,
+      emissiveIntensity: 0,
+    });
+    const band = new THREE.Mesh(trayBandGeo, bandMaterial);
+    band.position.y = 0.297;
+    band.receiveShadow = true;
+    band.raycast = () => {};
+    group.add(base, rim, innerFloor, band);
+    const label = trayLabel(medicineCatalog[medicine].shortLabel, 1.48, 0.42);
+    label.rotation.x = -Math.PI / 2;
+    label.position.set(0, 0.197, 0.52);
+    group.add(label);
+    const halfHeight = PILL_HALF_HEIGHT[medicine];
+    for (const spot of TRAY_PILL_LAYOUT) {
+      const pill = createPillObject(medicine);
+      pill.position.set(spot.dx, 0.195 + halfHeight, spot.dz - 0.04);
+      pill.rotation.y = spot.rotY;
+      group.add(pill);
     }
+    root.add(group);
+    const halo = trayHaloTemplate.clone();
+    halo.position.set(x, 0.306, z);
+    halo.visible = false;
+    halo.raycast = () => {};
+    root.add(halo);
+    return { medicine, group, material, band: bandMaterial, halo };
+  });
+
+  // Translucent ghost preview shown when hovering an open compartment while holding a pill.
+  const hoverPreview = new THREE.Group();
+  hoverPreview.visible = false;
+  const previewMeshes: Record<MedicineKind, THREE.Group> = {
+    tablet: createPillObject("tablet", true),
+    capsule: createPillObject("capsule", true),
+    oval: createPillObject("oval", true),
+  };
+  for (const kind of medicineKinds) {
+    previewMeshes[kind].visible = false;
+    hoverPreview.add(previewMeshes[kind]);
+  }
+  root.add(hoverPreview);
+
+  const slotCenterMap = new Map<SlotId, { x: number; z: number }>(
+    centers.map(({ slot, x, z }) => [slot, { x, z }]),
+  );
+
+  const syncSlotPills = (state: DemoState) => {
+    slotIds.forEach((slot, i) => {
+      const group = pillGroups[i];
+      group.clear();
+      state.slots[slot].pills.forEach((kind, index) => {
+        const spot = SLOT_PILL_LAYOUT[index % SLOT_PILL_LAYOUT.length];
+        const pill = createPillObject(kind);
+        pill.position.set(spot.dx, 0.995 + PILL_HALF_HEIGHT[kind], spot.dz);
+        pill.rotation.y = spot.rotY;
+        pill.userData.action = {
+          type: "pill",
+          slot,
+          index,
+        } satisfies PickAction;
+        group.add(pill);
+      });
+    });
+  };
+
+  const setHoverPreview = (
+    slot: SlotId | null,
+    medicine: MedicineKind | null,
+    pillCount: number,
+  ) => {
+    if (!slot || !medicine || pillCount >= SLOT_PILL_LAYOUT.length) {
+      hoverPreview.visible = false;
+      return;
+    }
+    const center = slotCenterMap.get(slot);
+    if (!center) {
+      hoverPreview.visible = false;
+      return;
+    }
+    const spot = SLOT_PILL_LAYOUT[pillCount];
+    hoverPreview.position.set(
+      center.x + spot.dx,
+      1.08 + PILL_HALF_HEIGHT[medicine],
+      center.z + spot.dz,
+    );
+    hoverPreview.rotation.y = spot.rotY;
+    for (const kind of medicineKinds) {
+      previewMeshes[kind].visible = kind === medicine;
+    }
+    hoverPreview.visible = true;
+  };
+
   return {
     root,
     pickRoots: [root],
@@ -549,6 +855,9 @@ export function createMedboxModel() {
     wellLights,
     slotGlows,
     keys,
+    trays,
+    syncSlotPills,
+    setHoverPreview,
     screenCanvas,
     screenTexture,
   };
@@ -574,12 +883,31 @@ export function drawDeviceScreen(
   ctx.fillStyle = "#302518";
   ctx.textBaseline = "alphabetic";
   ctx.textAlign = "left";
-  ctx.font = "bold 190px Arial, sans-serif";
-  ctx.fillText(minute, 70, 202);
+  ctx.font = "bold 172px Arial, sans-serif";
+  ctx.fillText(minute, 68, 192);
+
+  const slot = state.slots[state.selected];
+  const weightText = formatWeight(slotWeightGrams(slot));
+
+  // Top-right: local demo badge + live simulated compartment weight readout.
   ctx.fillStyle = "#64785c";
-  ctx.font = "76px sans-serif";
+  ctx.font = "52px sans-serif";
   ctx.textAlign = "right";
-  ctx.fillText("本地演示", 1460, 172);
+  ctx.fillText("本地演示", 1468, 86);
+
+  ctx.fillStyle = "#21483b";
+  ctx.font = "bold 104px Arial, sans-serif";
+  ctx.fillText(weightText, 1468, 200);
+  const weightWidth = ctx.measureText(weightText).width;
+  ctx.fillStyle = "#6d5842";
+  ctx.font = "52px sans-serif";
+  ctx.fillText(
+    `称重 · ${slot.pills.length}粒`,
+    1468 - weightWidth - 28,
+    188,
+    460,
+  );
+
   const strip = ctx.createLinearGradient(0, 248, 0, 457);
   strip.addColorStop(0, "#ffd59f");
   strip.addColorStop(1, "#f6be86");
@@ -587,32 +915,91 @@ export function drawDeviceScreen(
   ctx.beginPath();
   ctx.roundRect(45, 242, 1446, 216, 48);
   ctx.fill();
+
+  // Draw an icon matching the compartment's assigned medicine.
   ctx.save();
-  ctx.translate(170, 347);
-  ctx.rotate(Math.PI / 4);
-  ctx.fillStyle = "#b5663b";
-  ctx.beginPath();
-  ctx.roundRect(-42, -83, 84, 166, 40);
-  ctx.fill();
-  ctx.strokeStyle = "#f3c18d";
-  ctx.lineWidth = 7;
-  ctx.beginPath();
-  ctx.moveTo(-43, 0);
-  ctx.lineTo(43, 0);
-  ctx.stroke();
+  ctx.translate(162, 350);
+  if (slot.medicine === "tablet") {
+    ctx.fillStyle = "#fffaf0";
+    ctx.strokeStyle = "#b59a7b";
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.arc(0, 0, 62, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-40, 0);
+    ctx.lineTo(40, 0);
+    ctx.stroke();
+  } else if (slot.medicine === "oval") {
+    ctx.rotate(-Math.PI / 6);
+    ctx.fillStyle = "#6c8b6a";
+    ctx.strokeStyle = "#4b6649";
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 74, 44, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (slot.medicine === "capsule") {
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = "#b5663b";
+    ctx.beginPath();
+    ctx.roundRect(-40, -78, 80, 156, 38);
+    ctx.fill();
+    ctx.fillStyle = "#f9f1e4";
+    ctx.beginPath();
+    ctx.roundRect(-40, 0, 80, 78, [0, 0, 38, 38]);
+    ctx.fill();
+    ctx.strokeStyle = "#d4a678";
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(-40, 0);
+    ctx.lineTo(40, 0);
+    ctx.stroke();
+  } else {
+    ctx.strokeStyle = "rgba(109, 88, 66, 0.45)";
+    ctx.lineWidth = 7;
+    ctx.setLineDash([14, 12]);
+    ctx.beginPath();
+    ctx.arc(0, 0, 56, 0, Math.PI * 2);
+    ctx.stroke();
+  }
   ctx.restore();
-  const slot = state.slots[state.selected];
-  const message = state.notice.startsWith("请先打开")
+
+  const medName = slot.medicine
+    ? medicineCatalog[slot.medicine].name
+    : "未装药";
+  const headline = state.notice.startsWith("请先打开")
     ? "请先打开药仓"
-    : slot.confirmed
-      ? `${state.selected}号仓 已确认`
-      : slot.open
-        ? `请取药 · ${state.selected}号仓`
-        : `${state.selected}号仓 已合盖`;
+    : `${state.selected}号仓 · ${medName}`;
+  const stateLabel = slot.confirmed
+    ? "已确认"
+    : slot.open
+      ? "已打开"
+      : "已合盖";
+  const subline = slot.medicine
+    ? `${stateLabel} · ${slot.pills.length}粒`
+    : `${stateLabel} · 点击右侧配药`;
+
   ctx.fillStyle = "#352519";
-  ctx.font = "bold 137px sans-serif";
+  ctx.font = "bold 92px sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText(headline, 268, 344, 980);
+
+  ctx.fillStyle = "#6d4e34";
+  ctx.font = "50px sans-serif";
+  ctx.fillText(subline, 270, 418, 980);
+
+  // Subtle pill badge hinting that clicking the N号仓 bar configures its medicines.
+  ctx.fillStyle = "rgba(33, 72, 59, 0.14)";
+  ctx.beginPath();
+  ctx.roundRect(1284, 304, 178, 92, 46);
+  ctx.fill();
+  ctx.fillStyle = "#21483b";
+  ctx.font = "bold 46px sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText(message, 863, 405, 1175);
+  ctx.fillText("配药 ›", 1375, 367);
+
   ctx.fillStyle = "#6d5842";
   ctx.font = "36px sans-serif";
   ctx.fillText(state.notice, w / 2, 495, 1450);
@@ -620,6 +1007,7 @@ export function drawDeviceScreen(
 }
 
 export function createContactShadow() {
+  const group = new THREE.Group();
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 512;
   const ctx = canvas.getContext("2d")!;
@@ -629,7 +1017,7 @@ export function createContactShadow() {
   ctx.roundRect(80, 94, 352, 324, 54);
   ctx.fill();
   const texture = new THREE.CanvasTexture(canvas);
-  const mesh = new THREE.Mesh(
+  const boxShadow = new THREE.Mesh(
     new THREE.PlaneGeometry(11.4, 8.8),
     new THREE.MeshBasicMaterial({
       map: texture,
@@ -638,7 +1026,23 @@ export function createContactShadow() {
       toneMapped: false,
     }),
   );
-  mesh.rotation.x = -Math.PI / 2;
-  mesh.position.y = 0.005;
-  return mesh;
+  boxShadow.rotation.x = -Math.PI / 2;
+  boxShadow.position.y = 0.005;
+  group.add(boxShadow);
+
+  const trayShadowGeo = new THREE.PlaneGeometry(2.95, 2.35);
+  const trayShadowMat = new THREE.MeshBasicMaterial({
+    map: texture,
+    transparent: true,
+    opacity: 0.75,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  for (let i = 0; i < medicineKinds.length; i++) {
+    const shadow = new THREE.Mesh(trayShadowGeo, trayShadowMat);
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.set(6.15, 0.005, (i - 1) * 1.98);
+    group.add(shadow);
+  }
+  return group;
 }

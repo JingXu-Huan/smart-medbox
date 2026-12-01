@@ -1,6 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { initialState, demoReducer } from "../src/device/model.ts";
+import {
+  initialState,
+  demoReducer,
+  feedbackCues,
+  slotWeightGrams,
+  formatWeight,
+  MAX_SLOT_PILLS,
+} from "../src/device/model.ts";
 import { PointerGesture } from "../src/components/pointerGesture.ts";
 import * as THREE from "three";
 import {
@@ -103,4 +110,144 @@ test("a drag returning to its start and a cancelled pinch do not click", () => {
   assert.equal(gesture.finish(point(10, 10), lid), null);
   gesture.begin(point(10, 10), lid);
   assert.equal(gesture.finish(point(10, 10, 2), lid), null);
+});
+test("audio cues follow lid and key outcomes", () => {
+  const cues = (state, action) => feedbackCues(state, action);
+  const opened = toggle(initialState, 2);
+  assert.deepEqual(cues(initialState, { type: "toggle", slot: 2 }), [
+    "lidOpen",
+  ]);
+  assert.deepEqual(cues(opened, { type: "toggle", slot: 2 }), ["lidClose"]);
+  assert.deepEqual(cues(opened, { type: "key", key: "confirm" }), [
+    "key",
+    "lidClose",
+    "confirm",
+  ]);
+  assert.deepEqual(cues(initialState, { type: "key", key: "confirm" }), [
+    "key",
+    "reject",
+  ]);
+  const confirmed = key(opened, "confirm");
+  assert.deepEqual(cues(confirmed, { type: "key", key: "confirm" }), ["key"]);
+  assert.deepEqual(cues(opened, { type: "key", key: "back" }), [
+    "key",
+    "lidClose",
+  ]);
+  assert.deepEqual(cues(initialState, { type: "key", key: "back" }), ["key"]);
+  assert.deepEqual(cues(opened, { type: "key", key: "down" }), ["key"]);
+  assert.deepEqual(cues(initialState, { type: "select", slot: 4 }), []);
+});
+test("picking, placing, taking pills enforces single medicine per slot and updates weight", () => {
+  // Start on slot 3 (empty: 0.0 g)
+  let state = initialState;
+  assert.equal(slotWeightGrams(state.slots[3]), 0);
+  assert.equal(formatWeight(slotWeightGrams(state.slots[2])), "1.0 g");
+
+  // Pick a capsule from tray, toggling same tray cancels holding
+  state = demoReducer(state, { type: "pick", medicine: "capsule" });
+  assert.equal(state.holding, "capsule");
+  assert.deepEqual(
+    feedbackCues(initialState, { type: "pick", medicine: "capsule" }),
+    ["pick"],
+  );
+  assert.equal(
+    demoReducer(state, { type: "pick", medicine: "capsule" }).holding,
+    null,
+  );
+
+  // Placing into closed slot 3 is rejected
+  assert.deepEqual(feedbackCues(state, { type: "place", slot: 3 }), ["reject"]);
+  assert.equal(
+    demoReducer(state, { type: "place", slot: 3 }).slots[3].pills.length,
+    0,
+  );
+
+  // Open slot 3 and place 2 capsules (1.6g)
+  state = toggle(state, 3);
+  assert.deepEqual(feedbackCues(state, { type: "place", slot: 3 }), ["place"]);
+  state = demoReducer(state, { type: "place", slot: 3 });
+  state = demoReducer(state, { type: "place", slot: 3 });
+  assert.equal(state.slots[3].medicine, "capsule");
+  assert.equal(slotWeightGrams(state.slots[3]), 1.6);
+
+  // Mixing a different medicine into non-empty slot 3 is rejected
+  state = demoReducer(state, { type: "pick", medicine: "oval" });
+  assert.deepEqual(feedbackCues(state, { type: "place", slot: 3 }), ["reject"]);
+  assert.equal(
+    demoReducer(state, { type: "place", slot: 3 }).slots[3].pills.length,
+    2,
+  );
+
+  // Taking pills updates weight; once empty, another medicine can be placed
+  assert.deepEqual(feedbackCues(state, { type: "take", slot: 3, index: 0 }), [
+    "take",
+  ]);
+  state = demoReducer(state, { type: "take", slot: 3, index: 0 });
+  assert.equal(slotWeightGrams(state.slots[3]), 0.8);
+  state = demoReducer(state, { type: "take", slot: 3 });
+  assert.equal(slotWeightGrams(state.slots[3]), 0);
+  assert.equal(state.slots[3].medicine, "capsule");
+
+  // Now slot 3 is empty, placing oval reassigns the slot to oval
+  state = demoReducer(state, { type: "place", slot: 3 });
+  assert.equal(state.slots[3].medicine, "oval");
+  assert.equal(slotWeightGrams(state.slots[3]), 0.3);
+
+  // Filling to capacity rejects further placement
+  while (state.slots[3].pills.length < MAX_SLOT_PILLS) {
+    state = demoReducer(state, { type: "place", slot: 3 });
+  }
+  assert.deepEqual(feedbackCues(state, { type: "place", slot: 3 }), ["reject"]);
+  assert.equal(
+    demoReducer(state, { type: "place", slot: 3 }).slots[3].pills.length,
+    MAX_SLOT_PILLS,
+  );
+});
+test("configuring slot medicine sets a single medicine, clamps count, and clears cleanly", () => {
+  let state = demoReducer(initialState, {
+    type: "configureSlot",
+    slot: 4,
+    medicine: "capsule",
+    count: 3,
+  });
+  assert.equal(state.selected, 4);
+  assert.equal(state.slots[4].medicine, "capsule");
+  assert.equal(state.slots[4].pills.length, 3);
+  assert.equal(slotWeightGrams(state.slots[4]), 2.4);
+  assert.deepEqual(
+    feedbackCues(initialState, {
+      type: "configureSlot",
+      slot: 4,
+      medicine: "tablet",
+      count: 2,
+    }),
+    ["place"],
+  );
+  assert.deepEqual(
+    feedbackCues(state, {
+      type: "configureSlot",
+      slot: 4,
+      medicine: "capsule",
+      count: 1,
+    }),
+    ["take"],
+  );
+  const clamped = demoReducer(state, {
+    type: "configureSlot",
+    slot: 4,
+    medicine: "oval",
+    count: 10,
+  });
+  assert.equal(clamped.slots[4].medicine, "oval");
+  assert.equal(clamped.slots[4].pills.length, MAX_SLOT_PILLS);
+
+  const cleared = demoReducer(clamped, {
+    type: "configureSlot",
+    slot: 4,
+    medicine: null,
+    count: 0,
+  });
+  assert.equal(cleared.slots[4].medicine, null);
+  assert.equal(cleared.slots[4].pills.length, 0);
+  assert.equal(slotWeightGrams(cleared.slots[4]), 0);
 });

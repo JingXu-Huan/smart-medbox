@@ -1,10 +1,24 @@
 import { useReducer, useState } from "react";
 import { MedboxScene } from "./components/MedboxScene";
-import { demoReducer, describeSlot, initialState } from "./device/model";
+import { useSoundFeedback } from "./components/useSoundFeedback";
+import { demoReducer, describeSlot, initialState, type DemoAction } from "./device/model";
 
 export function App() {
   const [state, dispatch] = useReducer(demoReducer, initialState);
   const [view, setView] = useState<"model" | "concept">("model");
+  const sound = useSoundFeedback();
+  const act = (action: DemoAction) => {
+    dispatch(action);
+    if (action.type === "toggle") {
+      sound.play(state.slots[action.slot].open ? "close" : "open");
+    } else if (action.type === "select" || action.key === "up" || action.key === "down") {
+      sound.play("select");
+    } else if (action.key === "back") {
+      sound.play("back");
+    } else if (state.slots[state.selected].open) {
+      sound.play("confirm");
+    }
+  };
   return (
     <div className="app">
       <main id="main">
@@ -23,8 +37,20 @@ export function App() {
               外观参考
             </button>
           </div>
+          <button
+            className="sound-toggle"
+            aria-label="声音反馈"
+            aria-pressed={sound.enabled}
+            aria-describedby="sound-hint"
+            onClick={sound.toggle}
+          >
+            声音：{sound.enabled ? "开" : "关"}
+          </button>
+          <p id="sound-hint" className="sr-only" role="status">
+            {!sound.enabled ? "已静音" : sound.unavailable ? "当前浏览器无法播放提示音，文字操作仍可用。" : "操作时播放轻柔提示音"}
+          </p>
           {view === "model" ? (
-            <MedboxScene state={state} onAction={dispatch} />
+            <MedboxScene state={state} onAction={act} />
           ) : (
             <figure>
               <img

@@ -62,13 +62,22 @@ button:not(:disabled):hover {
 .scene canvas[hidden] {
   display: none;
 }
-.view-switch {
+.preview-toolbar {
   display: flex;
-  gap: 4px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
   position: absolute;
   top: max(16px, env(safe-area-inset-top));
   left: clamp(16px, 3vw, 32px);
+  right: clamp(16px, 3vw, 32px);
   z-index: 1;
+}
+.view-switch,
+.model-tools {
+  display: flex;
+  gap: 4px;
 }
 .view-switch button {
   padding: 4px 14px;
@@ -80,12 +89,9 @@ button:not(:disabled):hover {
   border-bottom-color: #21483b;
   color: #21483b;
 }
-.sound-toggle {
-  position: absolute;
-  top: max(16px, env(safe-area-inset-top));
-  right: clamp(16px, 3vw, 32px);
-  z-index: 1;
-  padding: 4px 14px;
+.model-tools button {
+  padding: 4px 12px;
+  white-space: nowrap;
   border: 1px solid #c5c6b5;
   border-radius: 9px;
   background: #f7f2e9;

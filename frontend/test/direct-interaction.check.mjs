@@ -20,6 +20,9 @@ test("closest camera framing keeps the body and raised lids visible across aspec
     [1600, 650, [14, 8, 12]],
     [914, 773, [18, 4, 0]],
     [390, 844, [0.01, 24, 0.01]],
+    [1440, 1000, [3.8, -17, 14]],
+    [390, 844, [3.8, -17, 14]],
+    [844, 390, [0.01, -24, 0.01]],
   ]) {
     const target = new THREE.Vector3(0, 1.3, 0);
     const camera = new THREE.PerspectiveCamera(35, width / height, 0.1, 100);

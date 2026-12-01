@@ -19,6 +19,11 @@ import {
 import { PointerGesture, type PickAction } from "./pointerGesture";
 import { getMedboxFrameDistance } from "./cameraFrame";
 
+export interface ViewRequest {
+  view: "front" | "bottom";
+  revision: number;
+}
+
 function keyboardAction(
   event: KeyboardEvent,
   selected: SlotId,
@@ -39,13 +44,16 @@ function keyboardAction(
 export function MedboxScene({
   state,
   onAction,
+  viewRequest,
 }: {
   state: DemoState;
   onAction: (action: DemoAction) => void;
+  viewRequest: ViewRequest;
 }) {
   const mount = useRef<HTMLDivElement>(null);
   const current = useRef({ state, onAction });
   const [failed, setFailed] = useState(false);
+  const changeView = useRef<((view: ViewRequest["view"]) => void) | null>(null);
   useEffect(() => {
     current.current = { state, onAction };
   }, [state, onAction]);
@@ -86,7 +94,8 @@ export function MedboxScene({
     const controls = new OrbitControls(camera, canvas);
     controls.target.set(0, 1.3, 0);
     controls.enablePan = false;
-    controls.maxPolarAngle = Math.PI * 0.46;
+    controls.minPolarAngle = 0.05;
+    controls.maxPolarAngle = Math.PI - 0.05;
     controls.update();
     const room = new RoomEnvironment();
     const pmrem = new THREE.PMREMGenerator(renderer);
@@ -109,6 +118,9 @@ export function MedboxScene({
       bottom: -9,
     });
     scene.add(sun);
+    const undersideLight = new THREE.DirectionalLight(0xfff8ed, 1.6);
+    undersideLight.position.set(-3, -7, 5);
+    scene.add(undersideLight);
     const model = createMedboxModel();
     const {
       root,
@@ -124,7 +136,8 @@ export function MedboxScene({
     } = model;
     const screenContext = screenCanvas.getContext("2d")!;
     scene.add(root);
-    scene.add(createContactShadow());
+    const contactShadow = createContactShadow();
+    scene.add(contactShadow);
     const raycaster = new THREE.Raycaster(),
       pointer = new THREE.Vector2();
     const pick = (event: PointerEvent): PickAction | null => {
@@ -252,6 +265,17 @@ export function MedboxScene({
     const observer = new ResizeObserver(resize);
     observer.observe(host);
     resize();
+    changeView.current = (view) => {
+      blur();
+      const direction =
+        view === "bottom"
+          ? new THREE.Vector3(3.8, -17, 14)
+          : new THREE.Vector3(3.8, 12.7, 17);
+      camera.position.copy(controls.target).add(direction);
+      camera.lookAt(controls.target);
+      controls.update();
+      frameView(1.08);
+    };
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     let frame = 0,
       lastFrame = performance.now(),
@@ -263,6 +287,16 @@ export function MedboxScene({
       const lidEase = 1 - Math.exp(-10.5 * elapsed);
       const keyEase = 1 - Math.exp(-30 * elapsed);
       const s = current.current.state;
+      const elevation = camera.position
+        .clone()
+        .sub(controls.target)
+        .normalize().y;
+      contactShadow.visible = elevation > 0.05;
+      contactShadow.material.opacity = THREE.MathUtils.smoothstep(
+        elevation,
+        0.05,
+        0.35,
+      );
       const minute = new Date().toLocaleTimeString("zh-CN", {
         hour: "2-digit",
         minute: "2-digit",
@@ -322,6 +356,7 @@ export function MedboxScene({
     canvas.addEventListener("webglcontextlost", contextLost);
     render(performance.now());
     return () => {
+      changeView.current = null;
       cancelAnimationFrame(frame);
       observer.disconnect();
       canvas.removeEventListener("pointerdown", pointerDown, true);
@@ -358,6 +393,9 @@ export function MedboxScene({
       canvas.remove();
     };
   }, []);
+  useEffect(() => {
+    changeView.current?.(viewRequest.view);
+  }, [viewRequest]);
   return (
     <div className="scene" ref={mount}>
       {failed && (

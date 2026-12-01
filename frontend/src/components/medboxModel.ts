@@ -243,6 +243,58 @@ function createSlotGlow() {
   return group;
 }
 
+function undersideMarking() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1024;
+  canvas.height = 384;
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "#7c715f";
+  ctx.textAlign = "center";
+  ctx.font = "600 76px sans-serif";
+  ctx.fillText("SMART MEDBOX", 512, 128);
+  ctx.font = "44px sans-serif";
+  ctx.fillText("六仓仿真 · 概念结构", 512, 220);
+  ctx.fillText("外观演示 · 非实物规格", 512, 296);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const label = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.1, 1.16),
+    new THREE.MeshBasicMaterial({
+      map: texture,
+      transparent: true,
+      depthWrite: false,
+    }),
+  );
+  label.rotation.x = Math.PI / 2;
+  label.position.set(0, 0.078, 0);
+  return label;
+}
+
+function createSpeakerGrille(shellMaterial: THREE.Material) {
+  const grille = new THREE.Group();
+  grille.name = "speaker-grille";
+  const shape = outline(1.07, 1.03, 0.17);
+  // Actual capsule openings with thickness, rather than dark dots and raised rings.
+  [0.4, 0.64, 0.78, 0.64, 0.4].forEach((height, index) => {
+    const points = outline(0.065, height, 0.0325)
+      .getPoints(18)
+      .map((point) => new THREE.Vector2(point.x + (index - 2) * 0.16, point.y));
+    shape.holes.push(new THREE.Path(points));
+  });
+  const face = surface(extrude(shape, 0.035, 0.007, false), shellMaterial);
+  face.name = "speaker-face";
+  face.position.z = 0.027;
+  const backing = surface(
+    extrude(outline(1.04, 1, 0.16), 0.008, 0.003, false),
+    new THREE.MeshStandardMaterial({ color: 0x4d473e, roughness: 1 }),
+  );
+  backing.name = "speaker-backing";
+  backing.position.z = -0.012;
+  grille.add(backing, face);
+  grille.position.set(3.17, 0, 0.015);
+  return grille;
+}
+
 export function createMedboxModel() {
   const root = new THREE.Group();
   const grain = plasticGrain();
@@ -291,12 +343,55 @@ export function createMedboxModel() {
   shellGeometry.computeVertexNormals();
   const shell = surface(shellGeometry, shellMaterial);
   root.add(shell, surface(caseWall(), shellMaterial));
-  const bottom = surface(
-    extrude(outline(8.6, 6.0, 0.55), 0.17, 0.09),
+  const bottomShape = outline(8.6, 6.0, 0.55);
+  bottomShape.holes.push(
+    new THREE.Path(outline(5.2, 3.55, 0.24).getPoints(30)),
+  );
+  const screwCenters = [-3.73, 3.73].flatMap((x) =>
+    [-2.47, 2.47].map((z) => ({ x, z })),
+  );
+  for (const { x, z } of screwCenters) {
+    const bore = new THREE.Path();
+    bore.absarc(x, -z, 0.115, 0, Math.PI * 2);
+    bottomShape.holes.push(bore);
+  }
+  const bottom = surface(extrude(bottomShape, 0.25, 0.025), shellMaterial);
+  bottom.name = "bottom-shell";
+  bottom.position.y = 0.065;
+  root.add(bottom);
+  const serviceSeal = surface(
+    extrude(outline(5.25, 3.6, 0.25), 0.035, 0.012),
+    sealMaterial,
+  );
+  serviceSeal.position.y = 0.11;
+  const serviceCover = surface(
+    extrude(outline(5.1, 3.45, 0.22), 0.065, 0.012),
     shellMaterial,
   );
-  bottom.position.y = 0.13;
-  root.add(bottom);
+  serviceCover.name = "underside-service-cover";
+  serviceCover.position.y = 0.095;
+  root.add(serviceSeal, serviceCover, undersideMarking());
+  const screwMaterial = new THREE.MeshStandardMaterial({
+    color: 0x857c6d,
+    roughness: 0.55,
+    metalness: 0.55,
+  });
+  for (const { x, z } of screwCenters) {
+    const screw = new THREE.Group();
+    screw.name = "underside-screw";
+    screw.position.set(x, 0.105, z);
+    const head = surface(
+      new THREE.CylinderGeometry(0.085, 0.085, 0.035, 24),
+      screwMaterial,
+    );
+    const slot = surface(
+      new RoundedBoxGeometry(0.105, 0.003, 0.018, 2, 0.006),
+      sealMaterial,
+    );
+    slot.position.y = -0.019;
+    screw.add(head, slot);
+    root.add(screw);
+  }
   const seam = surface(
     extrude(outline(8.65, 6.05, 0.56), 0.025, 0.012),
     sealMaterial,
@@ -306,10 +401,11 @@ export function createMedboxModel() {
   for (const x of [-3.2, 3.2])
     for (const z of [-2.1, 2.1]) {
       const foot = surface(
-        new THREE.CylinderGeometry(0.24, 0.27, 0.12, 24),
+        new THREE.CylinderGeometry(0.26, 0.28, 0.14, 32),
         new THREE.MeshStandardMaterial({ color: 0x635e53, roughness: 1 }),
       );
-      foot.position.set(x, 0.06, z);
+      foot.name = "rubber-foot";
+      foot.position.set(x, 0.02, z);
       root.add(foot);
     }
 
@@ -523,23 +619,7 @@ export function createMedboxModel() {
     panel.add(group);
     return { key, group, material, restZ: 0.09 };
   });
-  const holeMaterial = new THREE.MeshStandardMaterial({
-    color: 0x433e34,
-    roughness: 0.95,
-  });
-  for (let row = 0; row < 3; row++)
-    for (let col = 0; col < 5; col++) {
-      const hole = surface(new THREE.CircleGeometry(0.043, 20), holeMaterial);
-      hole.position.set(2.75 + col * 0.18, 0.2 - row * 0.2, 0.045);
-      panel.add(hole);
-      const rim = surface(
-        new THREE.TorusGeometry(0.044, 0.009, 6, 20),
-        bezelMaterial,
-      );
-      rim.position.copy(hole.position);
-      rim.position.z += 0.004;
-      panel.add(rim);
-    }
+  panel.add(createSpeakerGrille(shellMaterial));
   return {
     root,
     pickRoots: [root],

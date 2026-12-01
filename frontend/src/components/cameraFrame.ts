@@ -2,7 +2,7 @@ import * as THREE from "three";
 
 // Separate the body and raised lids to keep framing close to the actual silhouette.
 export const medboxFramePoints = [
-  { xs: [-4.5, 4.5], ys: [0, 2], zs: [-3.2, 3.25] },
+  { xs: [-4.5, 4.5], ys: [-0.1, 2], zs: [-3.2, 3.25] },
   { xs: [-4.1, 4.1], ys: [2, 4.05], zs: [-3.1, 1.2] },
 ].flatMap(({ xs, ys, zs }) =>
   xs.flatMap((x) =>
@@ -21,7 +21,8 @@ export function getMedboxFrameDistance(
   const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
   // Reserve clear space for the floating view switch and instructions.
   const horizontalSpace = 1 - (2 * Math.min(32, width * 0.06)) / width;
-  const verticalSpace = 1 - (2 * Math.min(80, height * 0.18)) / height;
+  const verticalSpace =
+    1 - (2 * Math.min(width < 700 ? 120 : 80, height * 0.22)) / height;
   const tangent = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   let distance = 0;
   for (const point of medboxFramePoints) {

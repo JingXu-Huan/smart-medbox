@@ -43,9 +43,11 @@ flowchart TD
 
 关联策略遵守 CONST-10 / SYS-R07：模块之间仅保留 ID 逻辑引用，不创建物理外键。V1 作为历史迁移保持原文，V2 删除其 9 个外键；新库依次执行 V1、V2，已有 V1 的库追加 V2。应用服务经所属模块 external 校验关联对象并处理并发引用、删除/归档与历史保留；当前尚无完整业务写入用例，不宣称这些应用校验已经落地。
 
+V3 按 SYS-R08 / ADR-009 扩展 app_user 并新增 user_login_identifier、user_password_credential、auth_session；旧用户保留资料，不补造登录凭据。账号状态、密码变更与会话签发的并发协调归 identity；目前只有迁移源码，认证用例尚未实现。跨模块历史绑定、版本/任务、更正、库存和通知的后续实体基线见 [数据模型](../docs/data-model.md#后续业务模型设计)，未定案的业务结构不提前建表。
+
 | 归属 | 当前 V1 表 | 后续结构/边界 |
 | --- | --- | --- |
-| identity | app_user、guardianship、audit_log | 会话、凭据方案与监护同意流程待定 |
+| identity | app_user、guardianship、audit_log（V1）；登录标识、密码凭据、会话（V3） | 账号迁移源码已补；认证用例、渠道验证与监护同意流程待实现 |
 | prescription | plan_version | prescription、plan_task、核对记录；逻辑 planId 与版本行 ID 对应关系待定 |
 | device | device、message_outbox | 历史绑定、设备凭据、连接/应用状态、outbox 工作器所需结构待定 |
 | event | message_inbox | confirmation_revision、任务执行投影、alert、处理结果与业务幂等约束 |
@@ -60,7 +62,7 @@ flowchart TD
 | 事项 | 影响 | 实现前动作 |
 | --- | --- | --- |
 | 事件业务入账确认通道 | 设备何时可删除本地待同步事件 | 形成新增主题或鉴权 HTTPS 的决策；当前只保留六主题 |
-| 登录/监护同意/凭据方案 | 业务 API 和 Broker 能否允许访问 | 定义可信身份、授权激活、撤销及凭据生命周期 |
+| 登录落地/监护同意/设备凭据 | 业务 API 和 Broker 能否允许访问 | 按 ADR-009 实现登录与会话；定案同意流程、设备凭据和限流策略 |
 | 计划逻辑标识、暂停与对账 | 版本/任务关联、暂停/恢复与重连 | 细化状态和迁移，遵守现有 PAUSE 协议 |
 | 库存对象与数量策略 | 单位、余额不足、偏差复核与更正 | 确定建模和业务结果再写迁移 |
 | 报表统计与导出一致性 | 多入口口径和撤销后的长任务 | 明确分类、分母、时间区间和读取快照 |

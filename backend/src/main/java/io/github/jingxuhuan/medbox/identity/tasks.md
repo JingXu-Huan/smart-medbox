@@ -4,13 +4,13 @@
 
 [需求](requirements.md) · [模块设计](design.md) · [约束](constraints.md) · [任务](tasks.md) · [验收](acceptance.md)
 
-当前仅有分层占位；V1 已建立 app_user、guardianship、audit_log，登录和授权用例尚未实现。
+当前 Java 仍为分层占位；V3 已补账号状态、登录标识、密码凭据和会话的迁移源码，尚未执行迁移。登录和授权用例尚未实现。
 
 按设计依赖推进，未决项只阻塞与它相关的任务。以下是待实施或持续维护的任务；代码已有不等于已完成验证。
 
 ## 模块任务与追溯
 
-- [ ] IDN-T01：确定登录/会话方案与监护同意、撤销流程，补充决策。
+- [ ] IDN-T01：按 ADR-009 实现登录/会话，定案编码参数、限流/锁定、有效期与会话传递，并完成监护同意、撤销流程。
   - 负责：设计、external；规格：IDN-R01、IDN-R02、IDN-R03；验收：IDN-AC01、IDN-AC02。
   - 完成依据：实际修改路径与行为说明；验证状态另记。
 - [ ] IDN-T02：定义公开授权、关系命令与审计 DTO，先实现本人和 ACTIVE 监护两条允许路径。
@@ -22,6 +22,12 @@
 - [ ] IDN-T04：将授权检查接入所有调用模块及撤销后的查询、导出和工具调用。
   - 负责：application、调用方；规格：IDN-R01、IDN-R02、IDN-R04；验收：IDN-AC01、IDN-AC02。
   - 完成依据：实际修改路径与行为说明；验证状态另记。
+- [x] IDN-T05：通过 V3 新增账号状态/认证版本、登录标识、密码凭据、可撤销会话及查询索引，保留旧资料兼容性。
+  - 负责：数据库迁移、infrastructure；规格：IDN-R05 至 IDN-R08；验收：IDN-AC04/05、DB-AC03/04。
+  - 完成依据：resources/db/migration/V3__identity_login_foundation.sql、DatabaseSmokeTest 测试源码、数据模型与 ADR-009；本轮未执行迁移或测试。
+- [ ] IDN-T06：实现注册/开通、密码验证/失败锁定、签发/验证/撤销会话与改密后失效；邮箱/手机号验证和找回在流程定案后接入。
+  - 负责：external、application、domain、infrastructure、bootstrap.security；规格：IDN-R05 至 IDN-R08；验收：IDN-AC06。
+  - 包括：并发改密/禁用与会话签发、旧认证版本拒绝；只有实际端点和行为完成后才勾选。
 
 ## medbox.identity.external
 

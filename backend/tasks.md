@@ -22,6 +22,9 @@
   - 规格：SYS-R07 / CONST-10；负责：数据库迁移、DatabaseSmokeTest；验收：DB-AC01、DB-AC02。迁移与测试源码已修改，本轮未执行。
 - [ ] SYS-T08：随关联写入/删除业务实现，通过模块 external 补齐存在性、归属、状态和并发一致性处理。
   - 规格：SYS-R07 / CONST-10；负责：各业务模块应用服务；验收：对应模块关联写入、删除和历史保留场景。
+- [x] SYS-T09：补齐账号/登录数据结构与其余业务实体建模基线。
+  - 规格：SYS-R08、IDN-R05 至 IDN-R08；负责：identity、数据库迁移；验收：DB-AC03/04、IDN-AC04/05。
+  - 完成依据：V3__identity_login_foundation.sql、docs/data-model.md、ADR-009、DatabaseSmokeTest 测试源码；本轮未执行迁移和测试，不表示登录业务已完成。
 
 ## medbox
 
@@ -54,4 +57,4 @@
 
 [需求](requirements.md) · [模块设计](design.md) · [模块约束](constraints.md) · [任务](tasks.md) · [验收](acceptance.md)
 
-DatabaseSmokeTest 检查必要基础版本 V1、V2 的成功记录，不约束迁移总数；新增迁移按实际行为补充覆盖。当前数据库迁移与测试均未执行。
+DatabaseSmokeTest 检查必要基础版本 V1、V2、V3 的成功记录，不约束迁移总数；包含旧资料升级和账号约束测试源码。当前数据库迁移与测试均未执行。

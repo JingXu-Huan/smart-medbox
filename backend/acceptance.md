@@ -8,12 +8,14 @@
 | --- | --- | --- |
 | [ModuleWiringTest](src/test/java/io/github/jingxuhuan/medbox/ModuleWiringTest.java) | 项目 JSON/六主题与 MQTT 两个 deny 回调 | 已有源码，本轮未执行 |
 | [MqttTopicsTest](src/test/java/io/github/jingxuhuan/medbox/device/internal/infrastructure/mqtt/MqttTopicsTest.java) | 主题注入拒绝和设备命名空间 | 已有源码，本轮未执行 |
-| [DatabaseSmokeTest](src/test/java/io/github/jingxuhuan/medbox/DatabaseSmokeTest.java) | 有 DB_PASSWORD 时启动 Flyway，检查基础版本 V1/V2 和当前 schema 无物理外键 | 已有源码，本轮未执行；不固定迁移总数 |
+| [DatabaseSmokeTest](src/test/java/io/github/jingxuhuan/medbox/DatabaseSmokeTest.java) | 有 DB_PASSWORD 时启动 Flyway，检查 V1/V2/V3、无物理外键、账号约束及已有用户升级兼容性 | 已有源码，本轮未执行；不固定迁移总数 |
 
 ## 数据关联验收
 
-- DB-AC01：新库顺序应用 V1、V2，或已有 V1 的库追加 V2 后，基础版本成功记录均存在；V1 校验和不变。
+- DB-AC01：新库顺序应用 V1 至 V3，或已有 V1/V2 的库追加后续迁移后，基础版本成功记录均存在；V1/V2 校验和不变。
 - DB-AC02：迁移后的当前业务 schema 在 pg_constraint 中没有 contype='f' 的约束；ID 列、本表主键、唯一性、非空与 CHECK 继续生效。
+- DB-AC03：已有 V2 用户升级 V3 后保留 ID、名称和创建时间；账号状态为 ACTIVE、auth_version 为 1、updated_at 回填原 created_at，不生成任何登录标识、密码或会话。
+- DB-AC04：同种规范化登录标识不能被两个账号占用；每个账号每种标识最多一条；密码字段拒绝未带算法标识的明文和 noop 编码；会话摘要唯一且有效期必须晚于创建时间；归档时间与归档状态配套。
 - 应用层关联校验随未来业务用例实现后分别验收；不能把无外键迁移通过等同应用关联完整性已实现。
 
 实际验证后在相关任务/PR 中记录规格编号、输入、预期、实际、环境、运行命令/CI 链接和时间；不为每个空包机械增加测试。

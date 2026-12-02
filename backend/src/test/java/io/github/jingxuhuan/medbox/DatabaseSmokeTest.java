@@ -1,25 +1,40 @@
 package io.github.jingxuhuan.medbox;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.time.OffsetDateTime;
+import java.util.Objects;
+import java.util.UUID;
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.factory.PasswordEncoderFactories;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /** The CI PostgreSQL service exercises actual Flyway startup, without local DB setup. */
 @SpringBootTest
 @EnabledIfEnvironmentVariable(named = "DB_PASSWORD", matches = ".+")
+@Transactional
 class DatabaseSmokeTest {
   @Autowired JdbcTemplate jdbc;
 
   @Test
   void foundationalMigrationsHaveBeenApplied() {
     assertEquals(
-        2,
+        3,
         jdbc.queryForObject(
-            "select count(*) from flyway_schema_history where success = true and version in ('1', '2')",
+            """
+            select count(*) from flyway_schema_history
+            where success = true and version in ('1', '2', '3')
+            """,
             Integer.class));
   }
 
@@ -36,5 +51,213 @@ class DatabaseSmokeTest {
               and namespace.nspname = current_schema()
             """,
             Integer.class));
+  }
+
+  @Test
+  void patientProfileDoesNotRequireOrProvisionLoginCredentials() {
+    UUID userId = insertUser();
+
+    for (String table :
+        new String[] {"user_login_identifier", "user_password_credential", "auth_session"}) {
+      assertEquals(
+          0,
+          jdbc.queryForObject(
+              "select count(*) from " + table + " where user_id = ?", Integer.class, userId));
+    }
+  }
+
+  @Test
+  void encodedCredentialAndRevokedSessionCanBeStored() {
+    UUID userId = insertUser();
+    String encoded =
+        PasswordEncoderFactories.createDelegatingPasswordEncoder().encode("synthetic-test-only");
+    jdbc.update(
+        "insert into user_password_credential (user_id, password_hash) values (?, ?)",
+        userId,
+        encoded);
+    insertSession(userId, "a".repeat(64));
+
+    jdbc.update(
+        """
+        update auth_session set revoked_at = now(), revocation_reason = 'USER_LOGOUT'
+        where user_id = ?
+        """,
+        userId);
+
+    assertEquals(
+        1,
+        jdbc.queryForObject(
+            """
+            select count(*) from auth_session
+            where user_id = ? and revoked_at is not null and revocation_reason = 'USER_LOGOUT'
+            """,
+            Integer.class,
+            userId));
+    assertEquals(
+        encoded,
+        jdbc.queryForObject(
+            "select password_hash from user_password_credential where user_id = ?",
+            String.class,
+            userId));
+  }
+
+  @Test
+  void normalizedLoginIdentifierCannotBeSharedByTwoAccounts() {
+    UUID first = insertUser();
+    UUID second = insertUser();
+    insertUsername(first, "synthetic.user");
+
+    assertThrows(
+        DataIntegrityViolationException.class, () -> insertUsername(second, "synthetic.user"));
+  }
+
+  @Test
+  void accountCannotHaveTwoUsernames() {
+    UUID userId = insertUser();
+    insertUsername(userId, "synthetic.first");
+
+    assertThrows(
+        DataIntegrityViolationException.class, () -> insertUsername(userId, "synthetic.second"));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"unencoded-test-password", "{noop}unencoded-test-password"})
+  void plaintextAndNoopPasswordsAreRejected(String unsafeEncoding) {
+    UUID userId = insertUser();
+
+    assertThrows(
+        DataIntegrityViolationException.class,
+        () ->
+            jdbc.update(
+                "insert into user_password_credential (user_id, password_hash) values (?, ?)",
+                userId,
+                unsafeEncoding));
+  }
+
+  @Test
+  void sessionDigestCannotBeSharedByTwoAccounts() {
+    UUID first = insertUser();
+    UUID second = insertUser();
+    String digest = "b".repeat(64);
+    insertSession(first, digest);
+
+    assertThrows(DataIntegrityViolationException.class, () -> insertSession(second, digest));
+  }
+
+  @Test
+  void sessionMustHavePositiveLifetime() {
+    UUID userId = insertUser();
+
+    assertThrows(
+        DataIntegrityViolationException.class,
+        () ->
+            jdbc.update(
+                """
+                insert into auth_session (id, user_id, token_digest, auth_version, expires_at)
+                values (?, ?, ?, 1, now())
+                """,
+                UUID.randomUUID(),
+                userId,
+                "c".repeat(64)));
+  }
+
+  @Test
+  void archivedAccountRequiresArchiveTimestamp() {
+    UUID userId = insertUser();
+
+    assertThrows(
+        DataIntegrityViolationException.class,
+        () -> jdbc.update("update app_user set status = 'ARCHIVED' where id = ?", userId));
+  }
+
+  @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void identityMigrationPreservesLegacyProfileAndDeviceOwnership() {
+    // Only this isolated, randomly named test schema is created and removed.
+    String schema = "identity_upgrade_" + UUID.randomUUID().toString().replace("-", "");
+    UUID userId = UUID.randomUUID();
+    OffsetDateTime createdAt = OffsetDateTime.parse("2025-01-01T00:00:00Z");
+
+    try {
+      Flyway.configure()
+          .dataSource(Objects.requireNonNull(jdbc.getDataSource()))
+          .schemas(schema)
+          .defaultSchema(schema)
+          .target("2")
+          .load()
+          .migrate();
+      jdbc.update(
+          "insert into " + schema + ".app_user (id, display_name, created_at) values (?, ?, ?)",
+          userId,
+          "Synthetic legacy profile",
+          createdAt);
+      jdbc.update(
+          "insert into " + schema + ".device (id, patient_id) values ('synthetic-upgrade-box', ?)",
+          userId);
+
+      Flyway.configure()
+          .dataSource(Objects.requireNonNull(jdbc.getDataSource()))
+          .schemas(schema)
+          .defaultSchema(schema)
+          .target("3")
+          .load()
+          .migrate();
+
+      assertEquals(
+          1,
+          jdbc.queryForObject(
+              """
+              select count(*) from %s.app_user
+              where id = ? and display_name = 'Synthetic legacy profile'
+                and created_at = ? and updated_at = created_at
+                and status = 'ACTIVE' and auth_version = 1
+                and last_login_at is null and archived_at is null
+              """.formatted(schema),
+              Integer.class,
+              userId,
+              createdAt));
+      assertEquals(
+          1,
+          jdbc.queryForObject(
+              "select count(*) from " + schema + ".device where patient_id = ? and binding_epoch = 1",
+              Integer.class,
+              userId));
+      for (String table :
+          new String[] {"user_login_identifier", "user_password_credential", "auth_session"}) {
+        assertEquals(
+            0,
+            jdbc.queryForObject("select count(*) from " + schema + "." + table, Integer.class));
+      }
+    } finally {
+      jdbc.execute("drop schema if exists " + schema + " cascade");
+    }
+  }
+
+  private UUID insertUser() {
+    UUID id = UUID.randomUUID();
+    jdbc.update("insert into app_user (id, display_name) values (?, 'Synthetic profile')", id);
+    return id;
+  }
+
+  private void insertUsername(UUID userId, String username) {
+    jdbc.update(
+        """
+        insert into user_login_identifier (id, user_id, kind, normalized_value)
+        values (?, ?, 'USERNAME', ?)
+        """,
+        UUID.randomUUID(),
+        userId,
+        username);
+  }
+
+  private void insertSession(UUID userId, String digest) {
+    jdbc.update(
+        """
+        insert into auth_session (id, user_id, token_digest, auth_version, expires_at)
+        values (?, ?, ?, 1, now() + interval '1 day')
+        """,
+        UUID.randomUUID(),
+        userId,
+        digest);
   }
 }

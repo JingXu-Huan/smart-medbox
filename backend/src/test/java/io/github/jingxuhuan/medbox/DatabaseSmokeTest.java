@@ -15,10 +15,26 @@ class DatabaseSmokeTest {
   @Autowired JdbcTemplate jdbc;
 
   @Test
-  void databaseMigrationHasBeenApplied() {
+  void foundationalMigrationsHaveBeenApplied() {
     assertEquals(
-        1,
+        2,
         jdbc.queryForObject(
-            "select count(*) from flyway_schema_history where success = true", Integer.class));
+            "select count(*) from flyway_schema_history where success = true and version in ('1', '2')",
+            Integer.class));
+  }
+
+  @Test
+  void businessSchemaHasNoPhysicalForeignKeys() {
+    assertEquals(
+        0,
+        jdbc.queryForObject(
+            """
+            select count(*)
+            from pg_constraint constraint_record
+            join pg_namespace namespace on namespace.oid = constraint_record.connamespace
+            where constraint_record.contype = 'f'
+              and namespace.nspname = current_schema()
+            """,
+            Integer.class));
   }
 }

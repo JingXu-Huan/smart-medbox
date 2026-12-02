@@ -2,7 +2,7 @@
 
 面向居家老年用药人与授权监护人的毕业设计。以六仓 Web3D 药盒验证处方核对、计划发布、设备执行、取药确认及异常追溯。
 
-当前为 **工程骨架与协议 v0.1**，包含本地六仓交互演示、只读项目 API、模块边界、数据库迁移、容器配置和 CI。登录、计划发布、MQTT 业务连接、离线补传、库存报表及 AI 尚待实现；演示操作不写入医疗或业务记录。
+当前包含 **工程骨架、协议 v0.1 与本地文本候选提取原型**：六仓交互演示、只读项目 API、可配置 OpenAI 兼容供应商的 AgentLoop、模块边界、数据库迁移、容器配置和 CI。Agent 提取仅返回待人工核对候选；真实供应商联调尚未验证。登录、计划发布、MQTT 业务连接、离线补传、库存报表和正式 Agent 授权查询仍待实现；演示操作不写入医疗或业务记录。
 
 ## 技术栈
 
@@ -41,9 +41,12 @@ cd backend
 
 ## 文档入口
 
+- [项目宪法与 SDD 原则](constitution.md)
 - [产品定义](PRODUCT.md) · [产品设计要求](docs/product-design.md)
 - [架构](docs/architecture.md) · [技术决策](docs/decisions.md)
 - [前端约束](docs/frontend.md) · [后端约束](docs/backend.md)
+- [后端 SDD 开发导航与各包规格](backend/README.md)
+- [用药计划提取 AgentLoop、数据结构与配置](docs/medication-plan-extraction.md)
 - [六个 MQTT 主题及消息契约](docs/protocol/mqtt-v0.1.md)
 - [数据设计](docs/data-model.md) · [验证计划](docs/acceptance.md)
 - [开发路线](docs/roadmap.md) · [部署](docs/deployment.md)

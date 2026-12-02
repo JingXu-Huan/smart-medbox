@@ -4,10 +4,13 @@
 
 先读仓库根目录及目标模块、祖先目录的 AGENTS.md。修改前端须同时遵守 frontend/AGENTS.md；修改后端须同时遵守 backend/AGENTS.md。更近的规则优先。
 
+项目级 SDD 原则统一维护在 constitution.md。读取适用 AGENTS.md 后阅读宪法，再阅读目标模块及包的需求、设计与约束；文档和实现均须落实适用原则。
+
 ## 技术与范围
 
 - React + TypeScript、Three.js；Java 21 + Spring Boot；EMQX、MQTT 5.0；PostgreSQL；外部模型 API；Docker Compose。
 - 后端采用模块化单体。设备通过 EMQX 通信，浏览器使用 MQTT over WSS，后续实体设备使用 MQTT over TLS。
+- 数据库仅使用 ID 逻辑关联，不使用物理外键或数据库级联关联；关联完整性由应用服务经模块公开契约校验。既有已应用迁移不改写，通过后续迁移移除历史外键。
 - 本轮只定义 docs/protocol/mqtt-v0.1.md 中的六个主题。新增主题先形成设计决策，不擅自扩展。
 - 首版范围为 FE-01 至 FE-07。称重、自评、留言、预取及实体硬件属于后续范围。
 - AI 只产生候选字段；人工核对后才允许发布计划。开仓与取药确认分别记录，取药确认不能证明实际服药。

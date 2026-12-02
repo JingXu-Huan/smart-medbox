@@ -1,0 +1,35 @@
+# 事件入账与任务结果：需求规格
+
+## 范围与当前状态
+
+把设备事实和人工确认写成可追溯业务记录，协调去重、任务结果、领用、异常与更正。
+
+当前仅有分层占位；V1 已有 message_inbox，任务执行投影、确认更正及告警结构尚未实现。
+
+已有依据：[V1__foundation.sql](../../../../../../resources/db/migration/V1__foundation.sql)
+
+本文件的“已实现”以当前源码为准；未实现契约的名称和模型是开发建议，实施时先细化输入、输出和错误语义，不视为已存在的 Java API。
+
+## 行为规格
+
+| 编号 | 规则 | 行为约束 |
+| --- | --- | --- |
+| EVT-R01 | 入站可信性 | 认证身份、topic、payload、schema、历史绑定与任务关联必须可验证；occurredAt 与 receivedAt 分别保存。 |
+| EVT-R02 | 双重幂等 | deviceId + messageId 唯一；同 ID 不同内容拒绝并审计；同一任务的重复有效确认不能再次扣库存。 |
+| EVT-R03 | 事实语义 | LID_OPENED 只说明开盖；INTAKE_CONFIRMED 只说明取药确认；二者均不能证明实际服药，故障不作为漏药证据。 |
+| EVT-R04 | 归属与更正 | 合法迟到事件关联历史计划和归属；更正追加记录保留原事实；缺失同步、异常时钟和离线先标待核实。 |
+| EVT-R05 | 原子入账 | inbox、任务结果、库存领用和告警更新同事务成功后才进入业务确认；业务确认通道未决，不能反用 event/ack。 |
+
+## medbox.event.internal.domain 的局部需求
+
+- EVT-R01：认证身份、topic、payload、schema、历史绑定与任务关联必须可验证；occurredAt 与 receivedAt 分别保存。
+- EVT-R02：deviceId + messageId 唯一；同 ID 不同内容拒绝并审计；同一任务的重复有效确认不能再次扣库存。
+- EVT-R03：LID_OPENED 只说明开盖；INTAKE_CONFIRMED 只说明取药确认；二者均不能证明实际服药，故障不作为漏药证据。
+- EVT-R04：合法迟到事件关联历史计划和归属；更正追加记录保留原事实；缺失同步、异常时钟和离线先标待核实。
+- EVT-R05：inbox、任务结果、库存领用和告警更新同事务成功后才进入业务确认；业务确认通道未决，不能反用 event/ack。
+
+## 关联设计与验收
+
+[需求](requirements.md) · [模块设计](design.md) · [约束](constraints.md) · [任务](tasks.md) · [验收](acceptance.md)
+
+需求定义可观察结果；实现接口、模型和事务由 design.md 维护。需求变化时同步 tasks.md 和 acceptance.md。

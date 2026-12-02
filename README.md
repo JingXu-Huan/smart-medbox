@@ -41,9 +41,11 @@ cd backend
 
 ## 文档入口
 
+- [项目宪法与 SDD 原则](constitution.md)
 - [产品定义](PRODUCT.md) · [产品设计要求](docs/product-design.md)
 - [架构](docs/architecture.md) · [技术决策](docs/decisions.md)
 - [前端约束](docs/frontend.md) · [后端约束](docs/backend.md)
+- [后端 SDD 开发导航与各包规格](backend/README.md)
 - [六个 MQTT 主题及消息契约](docs/protocol/mqtt-v0.1.md)
 - [数据设计](docs/data-model.md) · [验证计划](docs/acceptance.md)
 - [开发路线](docs/roadmap.md) · [部署](docs/deployment.md)

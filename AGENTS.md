@@ -4,6 +4,8 @@
 
 先读仓库根目录及目标模块、祖先目录的 AGENTS.md。修改前端须同时遵守 frontend/AGENTS.md；修改后端须同时遵守 backend/AGENTS.md。更近的规则优先。
 
+项目级 SDD 原则统一维护在 constitution.md。读取适用 AGENTS.md 后阅读宪法，再阅读目标模块及包的需求、设计与约束；文档和实现均须落实适用原则。
+
 ## 技术与范围
 
 - React + TypeScript、Three.js；Java 21 + Spring Boot；EMQX、MQTT 5.0；PostgreSQL；外部模型 API；Docker Compose。

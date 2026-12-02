@@ -1,0 +1,26 @@
+# inventory：开发约束
+
+## 适用范围
+
+适用于本模块及全部子包。继承 [后端全局约束](../../../../../../../../constraints.md)、[后端规约](../../../../../../../../AGENTS.md)；业务规则以 [本模块 requirements.md](requirements.md) 为依据，实施结构见 [design.md](design.md)。
+
+## 模块边界
+
+- 模块外只可使用 external 中的公开用例接口和显式 DTO。
+- 允许业务依赖：`identity.external`；禁止读取对方 internal、实体或私有表。
+- external 不暴露框架、仓储或内部可变对象；实现类默认包可见。
+- domain 不依赖 Spring、HTTP、MQTT、JDBC 或其他业务模块，具体适配在 infrastructure。
+
+## 事务与关键行为
+
+- recordConsumption 加入 event 的入账事务，不独立提交；补货/盘点与审计在本模块事务中提交。并发写入由唯一键及锁/版本控制保护。
+- 重复有效确认：返回既有领用结果，不再扣减。
+- 数量、时间、身份和来源按 requirements.md 的业务规则校验，不使用演示成功代替真实用例。
+
+## 变更与完成条件
+
+- 先改需求/设计，再维护任务和验收；未决项的处理结果记录在 design.md。
+- 数据库变化新增 Flyway 迁移，不改已应用的 V1；同步相关接口和调用方。
+- 代码落地后才勾选实现任务；测试只有实际执行后才能记录为通过。
+
+[开发任务](tasks.md) · [验收场景](acceptance.md)

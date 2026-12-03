@@ -61,6 +61,15 @@ class ModuleWiringTest {
   }
 
   @Test
+  void localProfileDoesNotExposeDatabaseAuthentication() {
+    var error = assertThrows(RestClientResponseException.class, () -> client().post()
+        .uri("/api/v1/auth/login/password")
+        .body(Map.of("username", "synthetic", "password", "synthetic-test-only"))
+        .retrieve().toBodilessEntity());
+    assertTrue(error.getStatusCode().is4xxClientError());
+  }
+
+  @Test
   void disabledLocalAgentReturnsAnExplicitErrorWithoutEchoingInput() {
     String source = "synthetic private source";
     var error = assertThrows(RestClientResponseException.class, () -> client().post()

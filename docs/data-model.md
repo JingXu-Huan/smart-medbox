@@ -1,10 +1,10 @@
 # 数据模型
 
-PostgreSQL 是业务事实来源。V1 建立基础表，V2 移除物理外键，V3 补齐账号与登录基础结构；本轮未执行迁移。注册、登录、监护同意、计划发布和业务入账仍待实现。
+PostgreSQL 是业务事实来源。V1 建立基础表，V2 移除物理外键，V3 补齐账号与登录基础结构，V4 移除历史空日志表；本轮未执行迁移。注册、登录、监护同意、计划发布和业务入账仍待实现。
 
 ## 关联与演进
 
-遵守 CONST-04、CONST-06、CONST-07、CONST-10 / ADR-008、ADR-009。所有关联均为 ID 逻辑关联，不创建物理外键或级联删除。V1/V2 保留原文与校验和，新增结构通过后续 Flyway 迁移演进。
+遵守 CONST-04、CONST-06、CONST-07、CONST-10 / ADR-008、ADR-009、ADR-010。所有关联均为 ID 逻辑关联，不创建物理外键或级联删除。V1 至 V3 保留原文与校验和，新增结构通过后续 Flyway 迁移演进。
 
 应用服务经对象所属模块 external 校验关联存在性、归属、权限和状态；同库事务通过契约协调。账号归档保留 ID，业务历史不随账号资料或当前绑定删除。关联校验、并发控制和对账不能仅靠一次事前查询；主键、唯一性、非空、字段 CHECK 与索引继续使用。
 
@@ -17,7 +17,6 @@ PostgreSQL 是业务事实来源。V1 建立基础表，V2 移除物理外键，
 | identity | user_password_credential | 每账号至多一份密码编码、失败计数与临时锁定时间 |
 | identity | auth_session | 随机会话令牌摘要、过期、撤销及账号认证版本快照 |
 | identity | guardianship | patientId、guardianId、PENDING/ACTIVE/REVOKED；禁止自我代办，同一组合最多一条 ACTIVE |
-| identity | audit_log | actorId、patientId、动作、目标、来源及记录时间；actorId 非空，不能直接承担匿名登录失败日志 |
 | device | device | 稳定设备 ID、当前绑定对象、bindingEpoch、已应用版本 |
 | device | message_outbox | 设备消息待投递队列；发布计划时与版本同事务入队 |
 | prescription | plan_version | 每设备/纪元/版本唯一，含 IANA 时区、有效区间和 JSON 快照；应用保证已发布快照不可变 |
@@ -34,7 +33,6 @@ erDiagram
     app_user ||--o{ auth_session : opens
     app_user ||--o{ guardianship : patient
     app_user ||--o{ guardianship : guardian
-    app_user ||--o{ audit_log : actor
 ```
 
 ### app_user：资料与账号状态
@@ -71,7 +69,7 @@ erDiagram
 
 user_id 为主键；password_hash 只接受 `{id}encodedPassword` 形式且拒绝 noop，保留算法迁移空间。数据库仅检查编码外形，实际强度、算法白名单和匹配必须由密码编码器负责，不能把前缀检查当作密码验证。
 
-保存 failed_login_attempts、locked_until、password_changed_at、created_at、updated_at。失败计数非负；临时锁定独立于账号 DISABLED 状态。失败阈值、锁定时长与入口限流在认证用例中定案，不在数据库默认生成密码或设置固定口令。
+保存 failed_login_attempts、locked_until、password_changed_at、created_at、updated_at。失败计数非负；临时锁定独立于账号 DISABLED 状态。ADR-011 的首个策略固定连续 5 次失败锁定 15 分钟，成功清零，锁定到期后的失败重新计数；入口 IP/全局限流留待网关部署。不在数据库默认生成密码或设置固定口令。
 
 ### auth_session：会话失效依据
 
@@ -86,11 +84,19 @@ user_id 为主键；password_hash 只接受 `{id}encodedPassword` 形式且拒�
 
 认证必须同时满足账号 ACTIVE、会话未撤销、未过期及 auth_version 相同。退出撤销单会话；改密、禁用、归档在锁定用户行的事务中递增 auth_version，登录签发也锁定该行并重新检查状态/凭据。密码校验可在事务外执行，但签发事务必须复核其对应的凭据版本未变化。会话失效机制不替代逐次监护授权检查。
 
-user_id + expires_at 的未撤销索引用于管理用户会话，expires_at 索引用于清理过期会话；部分索引不使用 now()。清理、限流、令牌签发、cookie/CSRF 接入均待认证用例实现，本轮不修改现有拒绝式安全配置。
+user_id + expires_at 的未撤销索引用于管理用户会话，expires_at 索引用于清理过期会话；部分索引不使用 now()。ADR-011 已新增随机令牌签发、摘要验证/撤销与独立 STATELESS Bearer 安全链源码，不使用 cookie；账号失败锁定已有源码，入口限流与过期清理仍待实现。其他业务继续默认拒绝，本轮未执行验证。
 
 ### V3 升级兼容性
 
 已有 app_user 保留 ID、展示名、created_at；status 回填 ACTIVE、auth_version 回填 1、updated_at 回填原 created_at，last_login_at/archived_at 保持空。三个新表初始为空，不推导用户名、不补造邮箱/手机号、不生成默认密码或会话。需要开通登录的资料账号经后续注册/绑定用例建立凭据。
+
+### 日志边界与 V4
+
+运行、请求、认证、操作审计和 Agent 执行日志均通过 SLF4J/Logback 写入独立目录的 JSON 文件，按日期/大小轮转并限制保留期与归档总量，控制台保留副本。不建日志表，不使用 JDBC appender，也不将日志塞入 inbox/outbox。当前已配置目录、格式与轮转，业务操作日志及外部采集链路尚未实现。
+
+业务数据本身保存 actorId、patientId、source、发生/接收时间和更正引用。计划版本、取药确认、库存台账、消息幂等/投递状态用于业务查询和一致性，继续按业务模型持久化；操作日志不承担这些职责。成功日志在业务提交后输出，拒绝/失败单独记录结果；日志故障不回滚业务，也不承诺数据库与外部日志原子提交。
+
+V4 在事务内锁定旧 audit_log，空表才移除，相关 V3 日志索引随表一并移除。如果存在历史记录则明确报错并保留原表/记录，部署者须先导出核验，再明确清理旧表数据并重试迁移；不能在迁移中自动丢弃历史日志。V1 至 V3 不改写，新库依次迁移到 V4 后不再包含日志表。
 
 ## 后续业务模型设计
 
@@ -98,8 +104,8 @@ user_id + expires_at 的未撤销索引用于管理用户会话，expires_at 索
 
 | 模块 / 实体 | 核心字段与逻辑关系 | 约束与待决事项 |
 | --- | --- | --- |
-| identity / 监护同意记录 | guardianshipId、requestedBy、consentedBy、同意证据引用、请求/同意/撤销时间、版本 | 同意机制先定案；历史操作追加审计，撤销与操作鉴权需有并发边界 |
-| identity / 认证事件与验证凭证 | 可空 userId、事件类型、结果码、发生/接收时间；一次性凭证摘要、用途、到期/消费时间 | 登录失败可能无法识别用户，不能伪造 audit_log.actorId；验证/找回渠道、有效期和防重放定案后建表 |
+| identity / 监护同意记录 | guardianshipId、requestedBy、consentedBy、同意证据引用、请求/同意/撤销时间、版本 | 同意机制先定案；业务记录保留操作者/来源，操作日志在提交后输出；撤销与鉴权需有并发边界 |
+| identity / 一次性验证凭证 | userId、登录标识引用、凭证摘要、用途、到期/消费时间 | 用于验证/找回的有效性与防重放，属于业务安全状态；渠道与流程定案后建表。认证失败日志写入独立日志目录，不建认证事件日志表 |
 | device / device_binding | deviceId、patientId、bindingEpoch、boundBy、boundAt、unboundAt | UNIQUE(deviceId, bindingEpoch)，每设备最多一个未结束绑定；换绑同事务关闭旧绑定、递增纪元、撤销旧凭据并更新当前指针；首版每人一台的并发规则随绑定用例落实 |
 | device / device_credential | deviceId、bindingEpoch、凭据摘要、签发/到期/撤销时间 | 不复用用户登录会话；旧纪元凭据不能获得当前权限，历史凭据不决定迟到事件的业务归属 |
 | device / device_connection、plan_delivery | deviceId、connectionId、observedAt、在线快照；commandId、versionId、投递/回执/应用状态 | 保存连接观测与 APPLIED 证据；PUBACK 与设备应用分开；重连对账与凭据协议实现前定案 |
@@ -120,11 +126,11 @@ user_id + expires_at 的未撤销索引用于管理用户会话，expires_at 索
 - 发布：核对依据、不可变版本/任务、outbox 同事务；设备已应用状态经合法 ACK 单独维护。
 - 入账：inbox、有效确认/更正、任务结果、库存领用/冲正、告警同事务；消息幂等键和任务业务键分别唯一。业务确认在提交后执行。
 - 归属：事件关联发生时的绑定纪元、计划版本与用药人，不从当前 device.patient_id 推断历史归属；保存 occurred_at 与 received_at。
-- 查询：监护人当前关系、患者计划有效区间、版本任务时间、患者事件发生时间、库存对象台账时间、通知待投递时间分别设索引；不能只给 ID 列机械加索引。V3 先补当前监护关系、患者审计和设备反查索引。
+- 查询：监护人当前关系、患者计划有效区间、版本任务时间、患者事件发生时间、库存对象台账时间、通知待投递时间分别设索引；不能只给 ID 列机械加索引。当前保留监护关系和设备反查索引，不维护日志查询索引。
 - 归档：默认保留历史引用，未定案保留周期前不增加业务级联删除；账号归档与健康记录清理是不同用例。
 
 ## 提取候选（不持久化）
 
 MedicationPlanCandidate 与校验结果 DTO 仍为内存候选。原文证据及待核对字段见 [候选结构](medication-plan-extraction.md)；候选不等同 plan_version 的已核对快照，也不能直接生成设备任务。
 
-验证依据：[后端 DB-AC01 至 DB-AC04](../backend/acceptance.md) · [身份 IDN-R05 至 IDN-R08](../backend/src/main/java/io/github/jingxuhuan/medbox/identity/requirements.md)。迁移与测试源码均须实际运行后才能记为通过。
+验证依据：[后端 DB-AC01 至 DB-AC05、LOG-AC01 至 LOG-AC03](../backend/acceptance.md) · [身份 IDN-R04 至 IDN-R08](../backend/src/main/java/io/github/jingxuhuan/medbox/identity/requirements.md)。迁移与测试源码均须实际运行后才能记为通过。

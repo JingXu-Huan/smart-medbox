@@ -1,10 +1,10 @@
-# identity.internal.infrastructure：约束
+# identity.internal.infra：约束
 
 ## 适用与继承
 
 适用于本包及子包。先读 [上级约束](../constraints.md)、[后端 AGENTS.md](../../../../../../../../../../AGENTS.md)；当前用户要求与适用 AGENTS.md 优先。需求和验收以所属模块为准。
 
-[需求](../../requirements.md) · [模块设计](../../design.md) · [模块约束](../../constraints.md) · [任务](../../tasks.md#medbox-identity-internal-infrastructure) · [验收](../../acceptance.md#medbox-identity-internal-infrastructure)
+[需求](../../requirements.md) · [模块设计](../../design.md) · [模块约束](../../constraints.md) · [任务](../../tasks.md#medbox-identity-internal-infra) · [验收](../../acceptance.md#medbox-identity-internal-infra)
 
 ## 本包规则
 

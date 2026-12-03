@@ -8,9 +8,11 @@
 
 ## 规格与边界
 
-当前领域包只有职责占位，下表是建议建模；类名、属性和聚合边界需随首个用例细化。
+当前已有 UserAccount 和 PasswordAccount：前者提供稳定身份/状态/认证版本快照和 ACTIVE 判定，后者表达临时锁定、失败阈值和到期后重置窗口。密码编码与时间读取仍由适配/应用层提供。其他模型仍是建议建模。
 
 业务依据：[模块规格](../../requirements.md) IDN-R01 至 IDN-R08。
+
+账号密码补充规格为 IDN-R09 至 IDN-R13。PasswordAccount 不验证哈希，只管理失败状态；敏感 toString 脱敏。会话目前由用例/仓储直接处理字段，不为了分层再制造空聚合；监护模型尚未实现。
 
 ## 模型设计
 
@@ -19,7 +21,6 @@
 | ActorId / PatientId | 标识值对象，禁止互换角色含义。 |
 | Guardianship | 聚合；PENDING、ACTIVE、REVOKED 与操作时间。 |
 | AuthorizationPolicy | 本人/有效监护及目标动作的判定。 |
-| AuditEntry | 追加审计事实；记录操作来源和目标。 |
 | UserAccount / LoginIdentifier | 稳定业务身份、账号状态/认证版本；登录标识规范化和验证状态。 |
 | PasswordCredential / AuthSession | 密码变更/锁定与会话过期/撤销依据；密码算法和摘要计算由适配器实现。 |
 
@@ -30,7 +31,6 @@
 ## 端口与依赖
 
 - GuardianshipRepository：读取当前关系与约束写入。
-- AuditRepository：追加审计，不覆盖旧记录。
 - AuthenticationContext：向应用层提供已认证身份，不由 DTO 自报。
 
 本包不依赖 Spring、MQTT 客户端、JDBC、应用层、具体基础设施或其他模块。数量使用 BigDecimal 和明确单位；涉及计划时间时另保留 IANA 时区。

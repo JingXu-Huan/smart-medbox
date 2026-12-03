@@ -17,6 +17,8 @@ SDD 在本项目指 Spec-Driven Development（规格驱动开发）。AI 先读�
 
 ## 层级与阅读顺序
 
+模块内部目录统一为 internal/application、internal/domain、internal/infra；技术适配在各模块的 infra 下继续分包。对应源码、同包测试与 SDD 链接保持一致，约定见 SYS-R10 / ADR-012。
+
 - backend 下五份文档定义全局需求、跨模块设计、共用约束、全局任务和验证依据。
 - 仓库根 constitution.md 定义各模块共同遵守的原则；模块和包的 constraints.md 细化这些原则。
 - 每个业务模块有完整的五份文档，是该功能的维护入口。
@@ -60,6 +62,26 @@ SDD 在本项目指 Spec-Driven Development（规格驱动开发）。AI 先读�
 新增模块建立五份文档，新增子包建立 design.md 与 constraints.md，并把局部任务/验收放进所属模块文档。测试目录引用对应生产包规格，不复制行为定义。
 
 [后端边界](../docs/backend.md) · [六主题协议](../docs/protocol/mqtt-v0.1.md) · [验收基线](../docs/acceptance.md)
+
+## 账号密码登录与会话
+
+本轮已有实现源码，未执行格式化、构建、测试或迁移。使用默认数据库配置（非 local）并应用既有 V1–V4 后提供三个接口：
+
+| 方法/路径 | 输入/输出 |
+| --- | --- |
+| POST /api/v1/auth/login/password | JSON 仅接受 username/password；成功返回 accessToken、tokenType=Bearer、expiresAt、actorId |
+| GET /api/v1/auth/me | Authorization: Bearer <accessToken>；返回 actorId、sessionId、displayName |
+| POST /api/v1/auth/logout | 同一 Bearer 头；撤销当前会话，返回 204 |
+
+登录请求示例（合成字段，不是预置账号）：
+
+```json
+{"username":"your.username","password":"your-password"}
+```
+
+不会自动开通已有资料账号或生成默认密码。需要已有 USERNAME 登录标识与带 {bcrypt} 前缀的密码凭据；账号开通/注册/改密不在本轮，后续开通用例应使用 accountPasswordEncoder 生成成本 12 的编码，不在 SQL/日志中保存明文。连续 5 次密码错误锁定 15 分钟，成功清零；会话绝对过期 12 小时，数据库仅保存随机令牌的 SHA-256 摘要。客户端显式发送 Bearer，不通过 cookie/query 认证。
+
+local profile 仍是无数据库文本提取配置，不装配认证端点。对象/监护授权、渠道验证/找回、入口限流与过期会话清理尚待后续实现。扩展方式：新增 LoginCommand 实现和 LoginStrategy Bean，再增加该方式的协议映射；公共签发/认证/撤销无需增加 switch。详见 [身份模块设计](src/main/java/io/github/jingxuhuan/medbox/identity/design.md) / ADR-011。
 
 ## 本地文本提取 AgentLoop
 

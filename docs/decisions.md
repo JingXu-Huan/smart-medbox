@@ -10,6 +10,9 @@
 | ADR-006 | 人工核对、来源审计和事件幂等 | 防止识别、重复投递及代办归属错误 |
 | ADR-008 | 不使用物理外键，采用 ID 逻辑关联 | 关联完整性由应用服务经模块公开契约维护，历史外键通过后续迁移删除 |
 | ADR-009 | 账号资料、登录标识、密码凭据和可撤销会话分表 | V3 兼容旧用户，为用户名密码及后续验证邮箱/手机号预留结构；不引入互斥患者/监护角色 |
+| ADR-010 | 日志不入业务数据库，统一写入独立日志目录 | 删除数据库日志仓储/事务设计；业务记录自身保留归属，V4 仅移除历史空日志表 |
+| ADR-011 | 登录策略注册表与公共可撤销会话 | 首个方式为用户名密码，独立凭据校验，复用签发/验证/撤销；采用显式 Bearer，无 cookie 会话 |
+| ADR-012 | 功能模块内部使用独立 internal.infra 包 | 与 application/domain 同级封装本模块技术适配，沿用 external 模块边界，全局装配留在 bootstrap |
 
 ## ADR-007：本地文本提取 AgentLoop
 
@@ -22,3 +25,31 @@ app_user 保持稳定业务身份，新增状态、更新时间、最近登录�
 首个认证用例采用用户名加密码和服务端可撤销会话；邮箱/手机号须有完整验证流程后开放。旧用户保留资料，不生成登录名、默认密码或会话；账号归档暂不释放登录标识。V3 仅实现 schema，认证、限流、验证/找回、会话传递方式及监护同意流程尚未实现。登录和账号安全变更在应用层按用户行协调并复核凭据，禁止仅凭客户端标识或数据库中的 ACTIVE 状态放行。
 
 该决策落实 CONST-04、CONST-06、CONST-07、CONST-10，不改变六主题协议或默认拒绝策略。完整结构与后续业务模型见 [数据模型](data-model.md)。
+
+## ADR-010：日志与业务数据分离
+
+用户进一步指定日志保存到独立目录：本地按 backend 目录启动时，默认为项目 logs/backend；MEDBOX_LOG_DIR 可覆盖目录。当前文件 smart-medbox.log，归档写 archive 子目录并按 UTC 日期/10MB 轮转、保留 14 天、归档上限 512MB，启动时检查清理。Docker 使用 /app/logs 与 backend-logs 持久化卷，镜像准备非 root 写权限；控制台保留日志副本。具体命令见 [日志部署](deployment.md#日志)，本轮未运行验证。
+
+依据用户要求，运行、请求、认证、操作审计及 Agent 执行日志均通过 SLF4J/Logback 写入独立目录的 JSON 文件，按日期/大小轮转并限制保留期与归档总量，控制台保留副本；不建日志表、不使用 JDBC appender、不借业务 inbox/outbox 存放日志。当前采用 Spring Boot 内置 Logstash JSON 格式，无需新增日志平台依赖，参见 [Spring Boot 日志文档](https://docs.spring.io/spring-boot/reference/features/logging.html#features.logging.structured.logstash)。当前已配置目录、格式与轮转，尚未启动验证或接入日志采集平台。
+
+业务追溯字段保留在业务记录本身，计划版本、取药确认、更正、库存台账和消息幂等/投递状态继续按业务语义持久化。成功操作日志在业务提交后输出，失败/拒绝记录实际结果；日志故障不回滚业务，不承诺外部日志和数据库原子提交。移除 AuditRecorder/AuditRepository/AuditEntry 的数据库审计设计，不集中制造日志业务模块。
+
+V1 至 V3 保留历史校验和。V4 在事务锁内只移除空 audit_log 及随表移除的日志索引；存在历史行则失败并保留原数据，先导出核验，再由部署者明确清理和重试。本轮不连接数据库、不执行迁移，不丢弃历史日志。落实 CONST-04、CONST-06、CONST-07，并同步相应规格、事务设计和验收。
+
+## ADR-011：可扩展登录与账号密码首个策略
+
+LoginCommand 以显式命令表达登录输入，LoginStrategyRegistry 根据方法名选择 LoginStrategy，AccountAuthenticationService 在事务中统一签发会话。首个 PasswordLoginStrategy 使用 USERNAME，不使用 display_name、EMAIL 或 PHONE。新增方式补充命令、策略和独立 HTTP 入口，不修改公共会话流程。
+
+密码适配器仅接受 {bcrypt} 编码，生成成本 12；旧 BCrypt 编码仍可匹配，未知编码和不存在的账号执行虚拟哈希校验后拒绝。连续 5 次失败锁定 15 分钟，按 app_user → 标识/凭据的锁顺序协调；失败结果在事务提交后抛出。入口 IP/全局限流暂未实现，不以账号锁定代替网关防滥用。
+
+32 字节 SecureRandom 令牌经 URL-safe Base64 无填充编码，保存 SHA-256 摘要及当前 auth_version，12 小时绝对过期。客户端显式使用 Authorization: Bearer，不使用 cookie、HTTP Basic 或服务器 HttpSession；独立认证链采用 STATELESS，仅该链关闭 CSRF。其他链的既定 CSRF 与默认拒绝不变。认证按每次数据库语句快照校验当前状态；已开始处理的请求不宣称可被并发禁用即时中断，后续对象授权仍须逐次实现。
+
+认证源码只在非 local 数据库配置装配；local 继续用于无数据库文本提取。注册/开通、改密、监护同意及邮箱/手机号验证留给后续用例；不提供默认账户。改密/禁用/归档实现时必须锁同一用户并递增 auth_version。实现与验证分开记录，不改写 V1–V4 迁移。关联 IDN-R09 至 IDN-R13 / CONST-01/02/04/06/07/09/10。
+
+## ADR-012：模块内独立 infra 包（2026-12-03）
+
+按用户选定的模块内组织方式，将 agent、device、event、identity、inventory、notification、prescription、project、report 的技术适配统一放在各自 internal.infra，与 application、domain 同级。web、mqtt、openai 等适配子包及其 design/constraints 随所属模块一起迁移；测试继续与被测实现同包，不为包名调整扩大实现可见性。
+
+infra 依赖本模块的应用/领域端口及其他模块 external；application/domain 不依赖 infra。登录策略与认证用例保留在 identity.internal.application，密码/令牌/JDBC/HTTP 适配归 identity.internal.infra，全局安全链/过滤器仍归 bootstrap.security。既有 external、HTTP 路径、MQTT 六主题、迁移 SQL 和业务语义保持一致；这是 Java 内部包组织调整，不引入新的 Maven 模块。
+
+规约、CONST-02、全局/模块 SDD 的包名、相对链接、任务和验收锚点同步更新。实际迁移与验证分别记录到 backend/tasks.md、backend/acceptance.md；未运行的构建/测试不标记为通过。关联 SYS-R10 / INFRA-AC01 至 INFRA-AC03 / CONST-01、CONST-02、CONST-09。

@@ -4,30 +4,38 @@
 
 [需求](requirements.md) · [模块设计](design.md) · [约束](constraints.md) · [任务](tasks.md) · [验收](acceptance.md)
 
-当前 Java 仍为分层占位；V3 已补账号状态、登录标识、密码凭据和会话的迁移源码，尚未执行迁移。登录和授权用例尚未实现。
+已新增账号密码登录、失败锁定、会话签发/验证/撤销及 HTTP 安全适配源码；V3/V4 迁移和本轮代码均未在本地执行验证。注册/开通、改密、邮箱/手机号验证及对象/监护授权仍未实现。
 
 按设计依赖推进，未决项只阻塞与它相关的任务。以下是待实施或持续维护的任务；代码已有不等于已完成验证。
 
 ## 模块任务与追溯
 
+- [x] IDN-T08：实现策略注册表、PASSWORD 命令/校验、失败锁定、公共会话及 JDBC/HTTP/安全适配。
+  - 负责：external、application、domain、infra、bootstrap.security；规格：IDN-R05 至 IDN-R13；验收：IDN-AC06、IDN-AC08 至 IDN-AC13。
+  - 实现依据：external/AccountAuthentication.java、application/LoginStrategyRegistry.java、PasswordLoginStrategy.java、AccountAuthenticationService.java、infra/JdbcAuthenticationStore.java、AuthenticationConfiguration.java、web/AuthenticationController.java 和 bootstrap/security 下认证链/过滤器。
+  - 注册/账号开通、改密、邮箱/手机号验证和对象授权仍由原任务追踪；本轮仅落地代码与测试源码，未执行格式化、构建、测试或迁移。
+
 - [ ] IDN-T01：按 ADR-009 实现登录/会话，定案编码参数、限流/锁定、有效期与会话传递，并完成监护同意、撤销流程。
   - 负责：设计、external；规格：IDN-R01、IDN-R02、IDN-R03；验收：IDN-AC01、IDN-AC02。
   - 完成依据：实际修改路径与行为说明；验证状态另记。
-- [ ] IDN-T02：定义公开授权、关系命令与审计 DTO，先实现本人和 ACTIVE 监护两条允许路径。
+- [ ] IDN-T02：定义公开授权、关系命令 DTO 与业务追溯字段，先实现本人和 ACTIVE 监护两条允许路径。
   - 负责：external、domain；规格：IDN-R01、IDN-R02、IDN-R03、IDN-R04；验收：IDN-AC01、IDN-AC03。
   - 完成依据：实际修改路径与行为说明；验证状态另记。
-- [ ] IDN-T03：实现仓储、并发关系变更和带事务的审计。
-  - 负责：application、infrastructure；规格：IDN-R03、IDN-R04；验收：IDN-AC03。
+- [ ] IDN-T03：实现关系仓储、并发变更与业务来源字段；操作日志在提交后输出。
+  - 负责：application、infra；规格：IDN-R03、IDN-R04；验收：IDN-AC03。
   - 完成依据：实际修改路径与行为说明；验证状态另记。
 - [ ] IDN-T04：将授权检查接入所有调用模块及撤销后的查询、导出和工具调用。
   - 负责：application、调用方；规格：IDN-R01、IDN-R02、IDN-R04；验收：IDN-AC01、IDN-AC02。
   - 完成依据：实际修改路径与行为说明；验证状态另记。
 - [x] IDN-T05：通过 V3 新增账号状态/认证版本、登录标识、密码凭据、可撤销会话及查询索引，保留旧资料兼容性。
-  - 负责：数据库迁移、infrastructure；规格：IDN-R05 至 IDN-R08；验收：IDN-AC04/05、DB-AC03/04。
+  - 负责：数据库迁移、infra；规格：IDN-R05 至 IDN-R08；验收：IDN-AC04/05、DB-AC03/04。
   - 完成依据：resources/db/migration/V3__identity_login_foundation.sql、DatabaseSmokeTest 测试源码、数据模型与 ADR-009；本轮未执行迁移或测试。
 - [ ] IDN-T06：实现注册/开通、密码验证/失败锁定、签发/验证/撤销会话与改密后失效；邮箱/手机号验证和找回在流程定案后接入。
-  - 负责：external、application、domain、infrastructure、bootstrap.security；规格：IDN-R05 至 IDN-R08；验收：IDN-AC06。
+  - 负责：external、application、domain、infra、bootstrap.security；规格：IDN-R05 至 IDN-R08；验收：IDN-AC06。
   - 包括：并发改密/禁用与会话签发、旧认证版本拒绝；只有实际端点和行为完成后才勾选。
+- [x] IDN-T07：移除数据库日志仓储与事务设计，通过 V4 安全移除历史空日志表。
+  - 负责：数据库迁移、模块规格；规格：IDN-R04、SYS-R09；验收：DB-AC05、IDN-AC07。
+  - 完成依据：V4 及 DatabaseSmokeTest 测试源码、ADR-010、独立目录日志配置；本轮未执行。业务操作日志输出尚未接入，不能将结构调整记为 IDN-AC07 已通过。
 
 ## medbox.identity.external
 
@@ -68,19 +76,19 @@
 
 - [ ] IDN-internal-domain-T01：定义上述用例真正需要的聚合、值对象与构造约束。
 - [ ] IDN-internal-domain-T02：将 IDN 规则落实到创建、状态转换和更正方法，防止绕过。
-- [ ] IDN-internal-domain-T03：仅为领域需要的数据访问定义端口，实现在 infrastructure。
+- [ ] IDN-internal-domain-T03：仅为领域需要的数据访问定义端口，实现在 infra。
 - [ ] IDN-internal-domain-T04：设计边界条件验证，准备推送时按仓库规约执行必要测试。
 
-## medbox.identity.internal.infrastructure
+## medbox.identity.internal.infra
 
-<a id="medbox-identity-internal-infrastructure"></a>
+<a id="medbox-identity-internal-infra"></a>
 
-负责包：[medbox.identity.internal.infrastructure](internal/infrastructure/design.md)。关联规格：[IDN 需求](requirements.md)；验收：[本包验收](acceptance.md#medbox-identity-internal-infrastructure)。
+负责包：[medbox.identity.internal.infra](internal/infra/design.md)。关联规格：[IDN 需求](requirements.md)；验收：[本包验收](acceptance.md#medbox-identity-internal-infra)。
 
-- [ ] IDN-internal-infrastructure-T01：对照端口列出真实数据/外部客户端需求，细化 schema、索引与失败转换。
-- [ ] IDN-internal-infrastructure-T02：接入应用层既定事务，验证唯一约束和并发失败不会产生部分业务写入。
-- [ ] IDN-internal-infrastructure-T03：设置外部 IO 超时、重试和资源上限；重试沿用稳定业务标识。
-- [ ] IDN-internal-infrastructure-T04：有真实实现后补充相应 HTTP/消息/客户端子包的 SDD 与必要适配测试。
+- [ ] IDN-internal-infra-T01：对照端口列出真实数据/外部客户端需求，细化 schema、索引与失败转换。
+- [ ] IDN-internal-infra-T02：接入应用层既定事务，验证唯一约束和并发失败不会产生部分业务写入。
+- [ ] IDN-internal-infra-T03：设置外部 IO 超时、重试和资源上限；重试沿用稳定业务标识。
+- [ ] IDN-internal-infra-T04：有真实实现后补充相应 HTTP/消息/客户端子包的 SDD 与必要适配测试。
 
 ## 完成与验证记录
 

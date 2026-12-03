@@ -346,6 +346,7 @@ export function MedboxScene({
     observer.observe(host);
     resize();
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let contextAvailable = true;
     let frame = 0,
       lastFrame = performance.now(),
       lastScreenState: DemoState | null = null,
@@ -447,14 +448,32 @@ export function MedboxScene({
     };
     const contextLost = (event: Event) => {
       event.preventDefault();
+      contextAvailable = false;
       cancelAnimationFrame(frame);
+      frame = 0;
       canvas.hidden = true;
       setFailed(true);
     };
     canvas.addEventListener("webglcontextlost", contextLost);
-    render(performance.now());
+    // Avoid a continuous software WebGL load while the user works below the preview.
+    const visibility = new IntersectionObserver(
+      ([entry]) => {
+        if (!contextAvailable) return;
+        if (!entry.isIntersecting || entry.intersectionRatio < 0.25) {
+          cancelAnimationFrame(frame);
+          frame = 0;
+        } else if (!frame) {
+          lastFrame = performance.now();
+          frame = requestAnimationFrame(render);
+        }
+      },
+      { threshold: [0, 0.25] },
+    );
+    visibility.observe(host);
     return () => {
+      contextAvailable = false;
       cancelAnimationFrame(frame);
+      visibility.disconnect();
       observer.disconnect();
       canvas.removeEventListener("pointerdown", pointerDown, true);
       canvas.removeEventListener("pointermove", pointerMove, true);

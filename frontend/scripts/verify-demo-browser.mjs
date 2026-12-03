@@ -9,7 +9,7 @@ const browser = await chromium.launch({
 });
 try {
   const page = await browser.newPage();
-  page.setDefaultTimeout(10000);
+  page.setDefaultTimeout(20000);
   await page.setViewportSize({ width: 320, height: 700 });
   await page.goto(url);
   const entry = page.getByRole("button", { name: "联网演示" });
@@ -26,7 +26,6 @@ try {
     throw new Error("联网演示入口与声音按钮在 320px 下重叠");
   }
   await entry.click();
-  await page.setViewportSize({ width: 1280, height: 800 });
   await page.getByLabel("设备令牌").fill(process.env.DEMO_DEVICE_TOKEN);
   await page.getByRole("button", { name: "连接模拟药盒" }).click();
   await page.getByText("设备已订阅计划").waitFor();

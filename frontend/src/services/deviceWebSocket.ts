@@ -1,6 +1,7 @@
 import {
   RELIABLE_UPLINK_TYPES,
   buildDeviceWsUrl,
+  buildWsSubprotocols,
   createDeviceMessage,
   parseServerMessage,
   type AnyWsMessage,
@@ -42,13 +43,17 @@ export interface WsClientSnapshot {
 export interface DeviceWsConnectOptions {
   baseUrl: string;
   deviceId: string;
+  /** Optional static ticket (sent strictly via Sec-WebSocket-Protocol, never URL). */
   token?: string;
+  /** Async provider fetching a fresh 30s single-use wsTicket per connect/reconnect. */
+  ticketProvider?: (() => Promise<string>) | null;
 }
 
 interface DeviceWsCallbacks {
   onServerMessage: (message: ServerToDeviceMessage, simulated: boolean) => void;
   onConnected?: (connectionId: string | null) => void;
   onSnapshot?: (snapshot: WsClientSnapshot) => void;
+  onAuthInvalid?: (reason: string) => void;
 }
 
 const MAX_LOGS = 60;
@@ -122,6 +127,8 @@ export class DeviceWebSocketClient {
   private baseUrl: string;
   private deviceId: string;
   private token: string;
+  private ticketProvider: (() => Promise<string>) | null = null;
+  private connectAttemptId = 0;
   private connectionId: string | null = null;
   private bindingEpoch = 1;
   private lastError: string | null = null;
@@ -161,6 +168,12 @@ export class DeviceWebSocketClient {
 
   setBindingEpoch(epoch: number) {
     if (epoch > 0) {
+      if (epoch !== this.bindingEpoch) {
+        this.eventSeq = 0;
+        this.pendingQueue = [];
+        safeWriteStorage(seqStorageKey(this.deviceId), "0");
+        this.persistPendingQueue();
+      }
       this.bindingEpoch = epoch;
       this.emitSnapshot();
     }
@@ -173,8 +186,12 @@ export class DeviceWebSocketClient {
       this.loadPersistedState();
     }
     if (options?.token !== undefined) this.token = options.token;
+    if (options?.ticketProvider !== undefined) {
+      this.ticketProvider = options.ticketProvider;
+    }
 
     this.clearTimers();
+    const attemptId = ++this.connectAttemptId;
     if (this.socket) {
       this.manualClose = true;
       this.socket.close(1000, "reconnecting");
@@ -183,7 +200,8 @@ export class DeviceWebSocketClient {
 
     let url: string;
     try {
-      url = buildDeviceWsUrl(this.baseUrl, this.deviceId, this.token);
+      // Never put device JWT or wsTicket into URL query parameters.
+      url = buildDeviceWsUrl(this.baseUrl, this.deviceId);
     } catch (error) {
       this.status = "disconnected";
       this.lastError = error instanceof Error ? error.message : "连接地址无效";
@@ -203,8 +221,40 @@ export class DeviceWebSocketClient {
     this.status = this.reconnectAttempts > 0 ? "reconnecting" : "connecting";
     this.emitSnapshot();
 
+    if (this.ticketProvider) {
+      void this.ticketProvider()
+        .then((freshTicket) => {
+          if (this.manualClose || this.connectAttemptId !== attemptId) return;
+          this.openSocket(url, buildWsSubprotocols(freshTicket), attemptId);
+        })
+        .catch((error: unknown) => {
+          if (this.manualClose || this.connectAttemptId !== attemptId) return;
+          const status =
+            error && typeof error === "object" && "status" in error
+              ? Number((error as { status?: unknown }).status)
+              : 0;
+          const message =
+            error instanceof Error ? error.message : "获取 WebSocket 握手票据失败";
+          this.lastError = message;
+          if (status === 401 || status === 403) {
+            this.manualClose = true;
+            this.status = "disconnected";
+            this.emitSnapshot();
+            this.callbacks.onAuthInvalid?.(message);
+            return;
+          }
+          this.scheduleReconnect();
+        });
+      return;
+    }
+
+    this.openSocket(url, buildWsSubprotocols(this.token), attemptId);
+  }
+
+  private openSocket(url: string, protocols: string[], attemptId: number) {
+    if (this.manualClose || this.connectAttemptId !== attemptId) return;
     try {
-      const ws = new WebSocket(url);
+      const ws = new WebSocket(url, protocols);
       this.socket = ws;
 
       ws.onopen = () => {
@@ -231,11 +281,11 @@ export class DeviceWebSocketClient {
 
       ws.onerror = () => {
         if (this.socket !== ws) return;
-        this.lastError = "WebSocket 连接失败，请确认 Spring Boot 服务端已启动";
+        this.lastError = "WebSocket 连接失败，请确认 Spring Boot 服务端已启动且票据有效";
         this.emitSnapshot();
       };
 
-      ws.onclose = () => {
+      ws.onclose = (event: CloseEvent) => {
         if (this.socket !== ws) return;
         this.socket = null;
         this.connectionId = null;
@@ -243,6 +293,15 @@ export class DeviceWebSocketClient {
         if (this.manualClose) {
           this.status = "disconnected";
           this.emitSnapshot();
+          return;
+        }
+        // 4002 = server explicitly closed due to unbind/rebind/revocation.
+        if (event.code === 4002) {
+          this.manualClose = true;
+          this.status = "disconnected";
+          this.lastError = "设备绑定已变更或已解绑，请重新扫码配对";
+          this.emitSnapshot();
+          this.callbacks.onAuthInvalid?.(event.reason || "BINDING_CHANGED");
           return;
         }
         this.scheduleReconnect();
@@ -256,6 +315,7 @@ export class DeviceWebSocketClient {
 
   disconnect() {
     this.manualClose = true;
+    this.connectAttemptId += 1;
     this.reconnectAttempts = 0;
     this.clearTimers();
     if (this.socket) {

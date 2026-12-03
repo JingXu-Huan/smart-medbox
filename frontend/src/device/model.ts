@@ -135,6 +135,207 @@ export interface GuardianMessageRecord extends GuardianMessageData {
   readAt: string | null;
 }
 
+export type DeviceKind = "VIRTUAL" | "HARDWARE";
+export type DeviceBindingStatus = "UNBOUND" | "BOUND";
+
+export interface DeviceBindingState {
+  status: DeviceBindingStatus;
+  deviceId: string;
+  deviceKind: DeviceKind;
+  deviceModel: string;
+  slotCount: 6;
+  deviceFingerprint: string;
+  bindingEpoch: number | null;
+  patientDisplayName: string | null;
+}
+
+export type DevicePairingPhase =
+  | "IDLE"
+  | "CONFIRM_OPEN"
+  | "PAIRING_ACTIVE"
+  | "PAIRING_EXPIRED"
+  | "BIND_CELEBRATING";
+
+/**
+ * 药盒前端配对展示态。
+ * 安全边界：claimToken 仅驻留运行时内存 ref，deviceJwt 仅存 IndexedDB，均不进入渲染态。
+ */
+export interface DevicePairingState {
+  phase: DevicePairingPhase;
+  source?: "backend" | "demo";
+  pairingId: string | null;
+  fingerprint: string | null;
+  qrPayload: string | null;
+  shortCode: string | null;
+  expiresAt: string | null;
+  isRebind: boolean;
+  celebrateUntilMs: number | null;
+  errorMessage: string | null;
+}
+
+export interface ParsedPairingQrPayload {
+  version: "1";
+  deviceId: string;
+  deviceKind: DeviceKind;
+  deviceModel: string;
+  slotCount: 6;
+  fingerprint: string;
+  pairingToken: string;
+}
+
+export const PAIRING_TTL_SECONDS = 180;
+export const BIND_CELEBRATION_MS = 1000;
+
+const DEVICE_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const FINGERPRINT_RE = /^[0-9A-F]{8}$/;
+const PAIRING_TOKEN_RE = /^[A-Za-z0-9_-]{16,128}$/;
+
+export function formatFingerprint(fingerprint: string): string {
+  const clean = fingerprint.replace(/[^0-9A-Fa-f]/g, "").toUpperCase();
+  if (clean.length !== 8) return clean || "----";
+  return `${clean.slice(0, 4)}-${clean.slice(4)}`;
+}
+
+export function buildPairingQrPayload(params: {
+  deviceId: string;
+  deviceKind: DeviceKind;
+  deviceModel: string;
+  slotCount?: 6;
+  fingerprint: string;
+  pairingToken: string;
+}): string {
+  const fp = params.fingerprint.replace(/[^0-9A-Fa-f]/g, "").toUpperCase();
+  if (!DEVICE_ID_RE.test(params.deviceId)) {
+    throw new Error(`Invalid deviceId: ${params.deviceId}`);
+  }
+  if (!FINGERPRINT_RE.test(fp)) {
+    throw new Error(`Invalid fingerprint: ${params.fingerprint}`);
+  }
+  if (!PAIRING_TOKEN_RE.test(params.pairingToken)) {
+    throw new Error("Invalid pairingToken format");
+  }
+  const kindCode = params.deviceKind === "HARDWARE" ? "H" : "V";
+  const query = new URLSearchParams({
+    v: "1",
+    did: params.deviceId,
+    k: kindCode,
+    m: params.deviceModel,
+    s: String(params.slotCount ?? 6),
+    fp,
+    pt: params.pairingToken,
+  });
+  return `medbox://bind?${query.toString()}`;
+}
+
+export function parsePairingQrPayload(
+  raw: string,
+): ParsedPairingQrPayload | null {
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith("medbox://bind?")) return null;
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "medbox:" || url.hostname !== "bind") return null;
+  const params = url.searchParams;
+  const v = params.get("v");
+  const did = params.get("did");
+  const k = params.get("k");
+  const m = params.get("m")?.trim();
+  const s = params.get("s");
+  const fp = params.get("fp")?.toUpperCase();
+  const pt = params.get("pt");
+
+  if (
+    v !== "1" ||
+    !did ||
+    !DEVICE_ID_RE.test(did) ||
+    (k !== "V" && k !== "H") ||
+    !m ||
+    m.length > 32 ||
+    s !== "6" ||
+    !fp ||
+    !FINGERPRINT_RE.test(fp) ||
+    !pt ||
+    !PAIRING_TOKEN_RE.test(pt)
+  ) {
+    return null;
+  }
+
+  return {
+    version: "1",
+    deviceId: did,
+    deviceKind: k === "H" ? "HARDWARE" : "VIRTUAL",
+    deviceModel: m,
+    slotCount: 6,
+    fingerprint: fp,
+    pairingToken: pt,
+  };
+}
+
+export function createDefaultBindingState(
+  overrides?: Partial<DeviceBindingState>,
+): DeviceBindingState {
+  return {
+    status: "BOUND",
+    deviceId: "demo-box-01",
+    deviceKind: "VIRTUAL",
+    deviceModel: "MB6-V1",
+    slotCount: 6,
+    deviceFingerprint: "9A4F2C1E",
+    bindingEpoch: 1,
+    patientDisplayName: null,
+    ...overrides,
+  };
+}
+
+export function createIdlePairingState(): DevicePairingState {
+  return {
+    phase: "IDLE",
+    pairingId: null,
+    fingerprint: null,
+    qrPayload: null,
+    shortCode: null,
+    expiresAt: null,
+    isRebind: false,
+    celebrateUntilMs: null,
+    errorMessage: null,
+  };
+}
+
+export function getBindingState(state: DemoState): DeviceBindingState {
+  return (
+    state.binding ??
+    createDefaultBindingState({
+      deviceId: state.deviceId ?? "demo-box-01",
+      bindingEpoch: state.bindingEpoch ?? 1,
+    })
+  );
+}
+
+export function getPairingState(state: DemoState): DevicePairingState {
+  return state.pairing ?? createIdlePairingState();
+}
+
+export function getPairingRemainingSeconds(
+  pairing: DevicePairingState,
+  nowMs = Date.now(),
+): number {
+  if (!pairing.expiresAt) return 0;
+  const expiresMs = Date.parse(pairing.expiresAt);
+  if (!Number.isFinite(expiresMs)) return 0;
+  return Math.max(0, Math.ceil((expiresMs - nowMs) / 1000));
+}
+
+export function formatCountdown(totalSeconds: number): string {
+  const clamped = Math.max(0, Math.floor(totalSeconds));
+  const mins = Math.floor(clamped / 60);
+  const secs = clamped % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
 export interface DemoState {
   selected: SlotId;
   slots: Record<SlotId, SlotState>;
@@ -151,6 +352,8 @@ export interface DemoState {
   clockTrusted?: boolean;
   localPaused?: boolean;
   activeFaults?: readonly DeviceFaultItem[];
+  binding?: DeviceBindingState;
+  pairing?: DevicePairingState;
 }
 
 export type DemoAction =
@@ -207,7 +410,36 @@ export type DemoAction =
       charging?: boolean;
       clockTrusted?: boolean;
       faults?: readonly DeviceFaultItem[];
-    };
+    }
+  | { type: "requestPairingOpen" }
+  | {
+      type: "activatePairing";
+      deviceId?: string;
+      source?: "backend" | "demo";
+      pairingId: string;
+      fingerprint: string;
+      qrPayload: string;
+      shortCode: string;
+      expiresAt: string;
+    }
+  | { type: "setPairingError"; message: string }
+  | { type: "expirePairing" }
+  | { type: "cancelPairing"; notice?: string }
+  | {
+      type: "completePairing";
+      deviceId?: string;
+      bindingEpoch: number;
+      patientDisplayName: string | null;
+      celebrateUntilMs: number;
+    }
+  | {
+      type: "restoreBoundDevice";
+      deviceId: string;
+      bindingEpoch: number;
+      deviceFingerprint?: string;
+    }
+  | { type: "finishBindCelebration" }
+  | { type: "unbindDevice"; notice?: string };
 
 export const defaultActivePlan: ActiveMedicationPlan = {
   planId: "plan-demo-01",
@@ -281,7 +513,30 @@ export const initialState: DemoState = {
   clockTrusted: true,
   localPaused: false,
   activeFaults: [],
+  binding: createDefaultBindingState(),
+  pairing: createIdlePairingState(),
 };
+
+export function createUnboundDeviceState(
+  overrides?: Partial<DeviceBindingState>,
+): DemoState {
+  const binding = createDefaultBindingState({
+    status: "UNBOUND",
+    bindingEpoch: null,
+    patientDisplayName: null,
+    ...overrides,
+  });
+  return {
+    ...initialState,
+    deviceId: binding.deviceId,
+    bindingEpoch: 1,
+    activePlan: null,
+    activeReminder: null,
+    binding,
+    pairing: createIdlePairingState(),
+    notice: "设备未绑定：点击彩屏或按「确认」键开启 180 秒扫码配对",
+  };
+}
 
 export function findActionableTaskForSlot(
   state: DemoState,
@@ -405,9 +660,25 @@ export function feedbackCues(
     action.type === "markGuardianMessageRead" ||
     action.type === "markTaskMissed" ||
     action.type === "setLocalPaused" ||
-    action.type === "setDiagnostics"
+    action.type === "setDiagnostics" ||
+    action.type === "finishBindCelebration" ||
+    action.type === "restoreBoundDevice" ||
+    action.type === "unbindDevice"
   ) {
     return [];
+  }
+  if (
+    action.type === "requestPairingOpen" ||
+    action.type === "activatePairing" ||
+    action.type === "cancelPairing"
+  ) {
+    return ["key"];
+  }
+  if (action.type === "expirePairing" || action.type === "setPairingError") {
+    return ["reject"];
+  }
+  if (action.type === "completePairing") {
+    return ["confirm"];
   }
   if (action.type === "receiveReminder") {
     return action.autoOpenLid ? ["lidOpen", "remind"] : ["remind"];
@@ -420,6 +691,16 @@ export function feedbackCues(
   }
   if (action.type === "rejectConfirm") {
     return ["key", "reject"];
+  }
+  if (action.type === "key") {
+    const binding = getBindingState(state);
+    const pairing = getPairingState(state);
+    if (
+      pairing.phase !== "IDLE" ||
+      (binding.status === "UNBOUND" && pairing.phase === "IDLE")
+    ) {
+      return ["key"];
+    }
   }
   const next = demoReducer(state, action);
   if (action.type === "pick") return ["pick"];
@@ -482,12 +763,176 @@ function updatePlanTasks(
 }
 
 export function demoReducer(state: DemoState, action: DemoAction): DemoState {
+  if (action.type === "requestPairingOpen") {
+    const binding = getBindingState(state);
+    const isRebind = binding.status === "BOUND";
+    return {
+      ...state,
+      binding,
+      pairing: {
+        ...createIdlePairingState(),
+        phase: "CONFIRM_OPEN",
+        fingerprint: binding.deviceFingerprint,
+        isRebind,
+      },
+      notice: isRebind
+        ? "重新配对将允许换绑当前药盒：再按「确认」生成二维码，按「返回」取消"
+        : "开启 180 秒扫码配对：再按「确认」生成二维码，按「返回」取消",
+    };
+  }
+  if (action.type === "activatePairing") {
+    const binding = getBindingState(state);
+    const prevPairing = getPairingState(state);
+    const isRebind = prevPairing.isRebind || binding.status === "BOUND";
+    const deviceId = action.deviceId ?? binding.deviceId;
+    return {
+      ...state,
+      deviceId,
+      binding: {
+        ...binding,
+        deviceId,
+        deviceFingerprint: action.fingerprint,
+      },
+      pairing: {
+        phase: "PAIRING_ACTIVE",
+        source: action.source ?? "backend",
+        pairingId: action.pairingId,
+        fingerprint: action.fingerprint,
+        qrPayload: action.qrPayload,
+        shortCode: action.shortCode,
+        expiresAt: action.expiresAt,
+        isRebind,
+        celebrateUntilMs: null,
+        errorMessage: null,
+      },
+      notice: `等待管理端扫码核对 · 特征码 ${formatFingerprint(action.fingerprint)} · 按「返回」退出配对`,
+    };
+  }
+  if (action.type === "setPairingError") {
+    const pairing = getPairingState(state);
+    return {
+      ...state,
+      pairing: {
+        ...pairing,
+        errorMessage: action.message,
+      },
+      notice: action.message,
+    };
+  }
+  if (action.type === "restoreBoundDevice") {
+    const binding = getBindingState(state);
+    return {
+      ...state,
+      deviceId: action.deviceId,
+      bindingEpoch: action.bindingEpoch,
+      binding: {
+        ...binding,
+        status: "BOUND",
+        deviceId: action.deviceId,
+        bindingEpoch: action.bindingEpoch,
+        deviceFingerprint: action.deviceFingerprint ?? binding.deviceFingerprint,
+      },
+      notice: `已从本地恢复设备授权（${action.deviceId} · 纪元 #${action.bindingEpoch}）`,
+    };
+  }
+  if (action.type === "expirePairing") {
+    const pairing = getPairingState(state);
+    if (pairing.phase !== "PAIRING_ACTIVE") return state;
+    return {
+      ...state,
+      pairing: {
+        ...pairing,
+        phase: "PAIRING_EXPIRED",
+        qrPayload: null,
+        errorMessage: "配对二维码已超时失效（180 秒）",
+      },
+      notice: "配对二维码已过期，按「确认」刷新新码或按「返回」退出",
+    };
+  }
+  if (action.type === "cancelPairing") {
+    const binding = getBindingState(state);
+    return {
+      ...state,
+      binding,
+      pairing: createIdlePairingState(),
+      notice:
+        action.notice ??
+        (binding.status === "UNBOUND"
+          ? "已退出配对：点击彩屏或按「确认」键可重新开启"
+          : "已退出配对模式，二维码已作废"),
+    };
+  }
+  if (action.type === "completePairing") {
+    const binding = getBindingState(state);
+    const deviceId = action.deviceId ?? binding.deviceId;
+    const epochChanged = binding.bindingEpoch !== action.bindingEpoch;
+    return {
+      ...state,
+      deviceId,
+      bindingEpoch: action.bindingEpoch,
+      activeReminder: epochChanged ? null : state.activeReminder,
+      binding: {
+        ...binding,
+        status: "BOUND",
+        deviceId,
+        bindingEpoch: action.bindingEpoch,
+        patientDisplayName: action.patientDisplayName,
+      },
+      pairing: {
+        ...createIdlePairingState(),
+        phase: "BIND_CELEBRATING",
+        fingerprint: binding.deviceFingerprint,
+        celebrateUntilMs: action.celebrateUntilMs,
+      },
+      notice: action.patientDisplayName
+        ? `绑定成功（纪元 #${action.bindingEpoch} · ${action.patientDisplayName}），正在上线`
+        : `绑定成功（纪元 #${action.bindingEpoch}），正在连接服务`,
+    };
+  }
+  if (action.type === "finishBindCelebration") {
+    const pairing = getPairingState(state);
+    if (pairing.phase !== "BIND_CELEBRATING") return state;
+    return {
+      ...state,
+      pairing: createIdlePairingState(),
+      notice: "设备已完成绑定，点击仓盖开合或等待计划同步",
+    };
+  }
+  if (action.type === "unbindDevice") {
+    const binding = getBindingState(state);
+    return {
+      ...state,
+      activePlan: null,
+      activeReminder: null,
+      binding: {
+        ...binding,
+        status: "UNBOUND",
+        bindingEpoch: null,
+        patientDisplayName: null,
+      },
+      pairing: createIdlePairingState(),
+      notice:
+        action.notice ??
+        "设备已解除绑定：点击彩屏或按「确认」键开启 180 秒扫码配对",
+    };
+  }
   if (action.type === "setConnection") {
+    const binding = state.binding;
     return {
       ...state,
       connectionStatus: action.status,
       deviceId: action.deviceId ?? state.deviceId,
       bindingEpoch: action.bindingEpoch ?? state.bindingEpoch,
+      binding: binding
+        ? {
+            ...binding,
+            deviceId: action.deviceId ?? binding.deviceId,
+            bindingEpoch:
+              binding.status === "BOUND"
+                ? (action.bindingEpoch ?? binding.bindingEpoch)
+                : binding.bindingEpoch,
+          }
+        : undefined,
     };
   }
   if (action.type === "applyPlan") {
@@ -828,6 +1273,64 @@ export function demoReducer(state: DemoState, action: DemoAction): DemoState {
         : "当前药仓已合上",
     };
   }
+  const binding = getBindingState(state);
+  const pairing = getPairingState(state);
+  if (pairing.phase === "PAIRING_ACTIVE") {
+    if (action.key === "back") {
+      return {
+        ...state,
+        binding,
+        pairing: createIdlePairingState(),
+        notice: "已取消配对模式，二维码已作废",
+      };
+    }
+    return state;
+  }
+  if (pairing.phase === "CONFIRM_OPEN") {
+    if (action.key === "back") {
+      return {
+        ...state,
+        binding,
+        pairing: createIdlePairingState(),
+        notice: "已取消开启配对",
+      };
+    }
+    return state;
+  }
+  if (pairing.phase === "PAIRING_EXPIRED") {
+    if (action.key === "back") {
+      return {
+        ...state,
+        binding,
+        pairing: createIdlePairingState(),
+        notice: "已退出配对模式",
+      };
+    }
+    return state;
+  }
+  if (pairing.phase === "BIND_CELEBRATING") {
+    return state;
+  }
+  if (binding.status === "UNBOUND") {
+    if (action.key === "confirm") {
+      return {
+        ...state,
+        binding,
+        pairing: {
+          ...createIdlePairingState(),
+          phase: "CONFIRM_OPEN",
+          fingerprint: binding.deviceFingerprint,
+          isRebind: false,
+        },
+        notice: "开启 180 秒扫码配对：再按「确认」生成二维码，按「返回」取消",
+      };
+    }
+    return {
+      ...state,
+      notice: "设备未绑定：点击彩屏或按「确认」键开启 180 秒扫码配对",
+    };
+  }
+
   const slot = state.slots[state.selected];
   switch (action.key) {
     case "up":

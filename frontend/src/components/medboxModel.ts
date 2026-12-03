@@ -1,7 +1,12 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import {
+  formatCountdown,
+  formatFingerprint,
   formatWeight,
+  getBindingState,
+  getPairingRemainingSeconds,
+  getPairingState,
   getUnreadGuardianMessages,
   medicineCatalog,
   medicineKinds,
@@ -956,6 +961,8 @@ const screenPalette = {
   accent: "#21483b",
   accentSoft: "rgba(33, 72, 59, 0.12)",
   amber: "#c47a2c",
+  danger: "#a84c2b",
+  dangerSoft: "rgba(168, 76, 43, 0.14)",
   card: "rgba(255, 250, 240, 0.72)",
   paper: "#fffaf0",
 };
@@ -1098,11 +1105,14 @@ export function drawDeviceScreen(
   ctx: CanvasRenderingContext2D,
   state: DemoState,
   minute: string,
+  nowMs = Date.now(),
 ) {
   const w = SCREEN_WIDTH,
     h = SCREEN_HEIGHT,
     pad = 28;
   const p = screenPalette;
+  const binding = getBindingState(state);
+  const pairing = getPairingState(state);
   ctx.clearRect(0, 0, w, h);
   ctx.save();
   ctx.beginPath();
@@ -1124,7 +1134,7 @@ export function drawDeviceScreen(
   ctx.font = `bold 40px ${NUM_FONT}`;
   ctx.fillText(minute, pad + 8, barH / 2 + 2);
   const clockW = ctx.measureText(minute).width;
-  const now = new Date();
+  const now = new Date(nowMs);
   const weekday = "日一二三四五六"[now.getDay()];
   ctx.fillStyle = "rgba(255, 244, 226, 0.7)";
   ctx.font = `28px ${UI_FONT}`;
@@ -1135,17 +1145,32 @@ export function drawDeviceScreen(
   );
 
   ctx.textAlign = "center";
-  ctx.fillStyle = "rgba(255, 244, 226, 0.85)";
+  ctx.fillStyle = "rgba(255, 244, 226, 0.88)";
   ctx.font = `bold 28px ${UI_FONT}`;
   const hasFault =
     (state.activeFaults?.length ?? 0) > 0 || state.clockTrusted === false;
-  const centerTitle = hasFault
-    ? "智能药盒 · 设备异常"
-    : state.localPaused
-      ? "智能药盒 · 本地暂停"
-      : state.activeReminder
-        ? `用药提醒 · ${state.activeReminder.slot}号仓`
-        : "智能药盒";
+  const centerTitle =
+    pairing.phase === "BIND_CELEBRATING"
+      ? "智能药盒 · 绑定成功"
+      : pairing.phase === "PAIRING_ACTIVE"
+        ? pairing.isRebind
+          ? "智能药盒 · 重新配对中"
+          : "智能药盒 · 等待扫码配对"
+        : pairing.phase === "PAIRING_EXPIRED"
+          ? "智能药盒 · 配对码已过期"
+          : pairing.phase === "CONFIRM_OPEN"
+            ? pairing.isRebind
+              ? "智能药盒 · 重新配对确认"
+              : "智能药盒 · 开启配对确认"
+            : binding.status === "UNBOUND"
+              ? "智能药盒 · 未绑定"
+              : hasFault
+                ? "智能药盒 · 设备异常"
+                : state.localPaused
+                  ? "智能药盒 · 本地暂停"
+                  : state.activeReminder
+                    ? `用药提醒 · ${state.activeReminder.slot}号仓`
+                    : "智能药盒";
   ctx.fillText(centerTitle, w / 2, barH / 2 + 2);
 
   const unreadMessages = getUnreadGuardianMessages(state);
@@ -1153,13 +1178,16 @@ export function drawDeviceScreen(
   const isConnected = wsStatus === "connected";
   const isConnecting =
     wsStatus === "connecting" || wsStatus === "reconnecting";
-  const syncText = isConnected
-    ? "WS 在线"
-    : isConnecting
-      ? "WS 重连中"
-      : state.activePlan?.source === "backend"
-        ? "离线缓存"
-        : "本地演示";
+  const syncText =
+    binding.status === "UNBOUND"
+      ? "未绑定"
+      : isConnected
+        ? "WS 在线"
+        : isConnecting
+          ? "WS 重连中"
+          : state.activePlan?.source === "backend"
+            ? "离线缓存"
+            : "本地演示";
   const batteryText = `${state.batteryPercent ?? 92}%`;
 
   let statusRightX = w - pad - 8;
@@ -1173,17 +1201,20 @@ export function drawDeviceScreen(
   ctx.fillStyle = "rgba(255, 244, 226, 0.9)";
   ctx.fillText(syncText, statusRightX, barH / 2 + 2);
   const syncW = ctx.measureText(syncText).width;
-  ctx.fillStyle = hasFault
-    ? "#ef8d73"
-    : isConnected
-      ? "#8fd19e"
-      : "#f0b46a";
+  ctx.fillStyle =
+    binding.status === "UNBOUND"
+      ? "#f0b46a"
+      : hasFault
+        ? "#ef8d73"
+        : isConnected
+          ? "#8fd19e"
+          : "#f0b46a";
   ctx.beginPath();
   ctx.arc(statusRightX - syncW - 16, barH / 2 + 1, 8, 0, Math.PI * 2);
   ctx.fill();
   statusRightX -= syncW + 44;
 
-  if (unreadMessages.length > 0) {
+  if (binding.status === "BOUND" && unreadMessages.length > 0) {
     const msgBadge = `留言 ${unreadMessages.length}`;
     ctx.font = `bold 24px ${UI_FONT}`;
     const bw = ctx.measureText(msgBadge).width + 26;
@@ -1200,266 +1231,583 @@ export function drawDeviceScreen(
   const bodyTop = barH + 18,
     bodyBottom = 432;
   const bodyH = bodyBottom - bodyTop;
+  const showSpecialBody =
+    pairing.phase !== "IDLE" || binding.status === "UNBOUND";
 
-  // Left: slot menu, driven by the ▲/▼ keys.
-  const menuX = pad,
-    menuW = 440;
-  const rowH = bodyH / slotIds.length;
-  slotIds.forEach((id, i) => {
-    const slot = state.slots[id];
-    const y = bodyTop + i * rowH;
-    const cy = y + rowH / 2;
-    const active = id === state.selected;
-    const reminding = state.activeReminder?.slot === id;
-    if (active) {
-      ctx.fillStyle = reminding ? p.amber : p.accent;
-      ctx.beginPath();
-      ctx.roundRect(menuX, y + 3, menuW, rowH - 6, 14);
-      ctx.fill();
-    } else if (reminding) {
-      ctx.fillStyle = "rgba(182, 90, 42, 0.16)";
-      ctx.beginPath();
-      ctx.roundRect(menuX, y + 3, menuW, rowH - 6, 14);
-      ctx.fill();
-    } else if (i > 0) {
-      ctx.fillStyle = p.faint;
-      ctx.fillRect(menuX + 16, y, menuW - 32, 2);
-    }
-    ctx.textBaseline = "middle";
-    ctx.textAlign = "center";
-    ctx.font = `bold 30px ${NUM_FONT}`;
-    ctx.fillStyle = active ? p.paper : reminding ? p.amber : p.ink;
-    ctx.fillText(String(id), menuX + 34, cy + 1);
-    drawMedicineIcon(ctx, slot.medicine, menuX + 88, cy, 17, active);
-    ctx.textAlign = "left";
-    ctx.font = `${active ? "bold " : ""}30px ${UI_FONT}`;
-    ctx.fillStyle = active ? p.paper : slot.medicine ? p.ink : p.muted;
-    const name = slot.medicine
-      ? medicineCatalog[slot.medicine].shortLabel.split(" ")[0]
-      : "空仓";
-    ctx.fillText(name, menuX + 122, cy + 1, 170);
-    ctx.textAlign = "right";
-    ctx.font = `28px ${UI_FONT}`;
-    ctx.fillStyle = active ? "rgba(255, 250, 240, 0.85)" : p.muted;
-    ctx.fillText(`${slot.pills.length}粒`, menuX + menuW - 52, cy + 1);
-    const status = slotStatus(slot);
-    ctx.fillStyle = reminding
-      ? active
-        ? p.paper
-        : p.amber
-      : slot.open || slot.confirmed
-        ? active
-          ? p.paper
-          : status.color
-        : active
-          ? "rgba(255, 250, 240, 0.35)"
-          : "rgba(109, 88, 66, 0.25)";
-    ctx.beginPath();
-    ctx.arc(menuX + menuW - 26, cy, 8, 0, Math.PI * 2);
-    ctx.fill();
-  });
-
-  // Center: detail card for the selected slot.
-  const cardX = menuX + menuW + 20,
-    cardW = 760;
-  ctx.fillStyle = p.card;
-  ctx.strokeStyle =
-    state.activeReminder?.slot === state.selected ? p.amber : p.faint;
-  ctx.lineWidth = state.activeReminder?.slot === state.selected ? 3 : 2;
-  ctx.beginPath();
-  ctx.roundRect(cardX, bodyTop, cardW, bodyH, 24);
-  ctx.fill();
-  ctx.stroke();
-
-  const slot = state.slots[state.selected];
-  const isRemindingSelected = state.activeReminder?.slot === state.selected;
-  const status = isRemindingSelected
-    ? { label: "用药提醒", color: p.amber }
-    : slotStatus(slot);
-  const info = slot.medicine ? medicineCatalog[slot.medicine] : null;
-
-  ctx.textBaseline = "middle";
-  const chipY = bodyTop + 44;
-  const slotChipW = chip(
-    ctx,
-    `${state.selected}号仓`,
-    cardX + 28,
-    chipY,
-    isRemindingSelected ? p.amber : p.accent,
-    p.paper,
-  );
-  chip(
-    ctx,
-    status.label,
-    cardX + 28 + slotChipW + 12,
-    chipY,
-    isRemindingSelected || slot.open || slot.confirmed
-      ? `${status.color}22`
-      : p.faint,
-    status.color,
-  );
-
-  // "配药 ›" affordance: the whole screen opens the slot configuration panel.
-  ctx.font = `bold 28px ${UI_FONT}`;
-  const cfgText = "配药 ›";
-  const cfgW = ctx.measureText(cfgText).width + 36;
-  ctx.fillStyle = p.accentSoft;
-  ctx.beginPath();
-  ctx.roundRect(cardX + cardW - 28 - cfgW, chipY - 24, cfgW, 48, 24);
-  ctx.fill();
-  ctx.fillStyle = p.accent;
-  ctx.textAlign = "center";
-  ctx.fillText(cfgText, cardX + cardW - 28 - cfgW / 2, chipY + 1);
-
-  drawMedicineIcon(ctx, slot.medicine, cardX + 92, bodyTop + 150, 48);
-  ctx.textAlign = "left";
-  ctx.fillStyle = info ? p.ink : p.muted;
-  ctx.font = `bold 54px ${UI_FONT}`;
-  ctx.fillText(info ? info.name : "未装药", cardX + 172, bodyTop + 132, 540);
-  ctx.fillStyle = isRemindingSelected ? p.amber : p.muted;
-  ctx.font = `${isRemindingSelected ? "bold " : ""}26px ${UI_FONT}`;
-  const latestUnread = unreadMessages[0];
-  const subline = isRemindingSelected
-    ? "请取出计划剂量后，按盒端「确认」键完成服药"
-    : latestUnread
-      ? `留言(${latestUnread.senderName})：${latestUnread.textContent ?? "语音留言"}`
-      : info
-        ? `单粒 ${formatWeight(info.weightGrams)} · 每仓最多 6 粒`
-        : "点击屏幕或从右侧托盘取药放入";
-  ctx.fillText(subline, cardX + 174, bodyTop + 184, 540);
-
-  // Stat cells: count / weight.
-  const statTop = bodyTop + 228,
-    statH = bodyH - 228 - 20;
-  const stats = [
-    { label: "数量", value: String(slot.pills.length), unit: "粒" },
-    {
-      label: "称重",
-      value: slotWeightGrams(slot).toFixed(1),
-      unit: "g",
-    },
-  ];
-  const statW = (cardW - 56 - 16) / stats.length;
-  stats.forEach((stat, i) => {
-    const x = cardX + 28 + i * (statW + 16);
-    ctx.fillStyle = "rgba(244, 214, 172, 0.55)";
-    ctx.beginPath();
-    ctx.roundRect(x, statTop, statW, statH, 16);
-    ctx.fill();
-    ctx.textAlign = "left";
-    ctx.fillStyle = p.muted;
-    ctx.font = `26px ${UI_FONT}`;
-    ctx.fillText(stat.label, x + 22, statTop + statH / 2 + 1);
-    ctx.textAlign = "right";
-    ctx.font = `26px ${UI_FONT}`;
-    const unitW = ctx.measureText(stat.unit).width;
-    ctx.fillText(stat.unit, x + statW - 22, statTop + statH / 2 + 4);
-    ctx.fillStyle = p.ink;
-    ctx.font = `bold 44px ${NUM_FONT}`;
-    ctx.fillText(stat.value, x + statW - 30 - unitW, statTop + statH / 2 + 2);
-  });
-
-  // Right: today's medication plan.
-  const planX = cardX + cardW + 20,
-    planW = w - pad - planX;
-  const plan = state.activePlan;
-  const planView = summarizeActivePlan(plan);
-  ctx.textBaseline = "middle";
-  ctx.textAlign = "left";
-  ctx.fillStyle = p.ink;
-  ctx.font = `bold 30px ${UI_FONT}`;
-  ctx.fillText("用药计划", planX + 8, bodyTop + 26);
-  ctx.font = `bold 24px ${UI_FONT}`;
-  chip(
-    ctx,
-    planView.badge,
-    planX + planW - ctx.measureText(planView.badge).width - 32,
-    bodyTop + 26,
-    planView.active ? p.accentSoft : p.faint,
-    planView.active ? p.accent : p.muted,
-    `bold 24px ${UI_FONT}`,
-  );
-
-  const listTop = bodyTop + 64;
-  if (!plan || plan.status === "PAUSED" || plan.tasks.length === 0) {
-    ctx.textAlign = "center";
-    ctx.fillStyle = p.muted;
-    ctx.font = `28px ${UI_FONT}`;
-    ctx.fillText(
-      planView.summary,
-      planX + planW / 2,
-      (listTop + bodyBottom) / 2,
-      planW - 32,
+  if (showSpecialBody) {
+    const cardW = w - pad * 2;
+    const fpDisplay = formatFingerprint(
+      pairing.fingerprint ?? binding.deviceFingerprint,
     );
-  } else {
-    const maxRows = 4;
-    const taskRowH = (bodyBottom - listTop) / maxRows;
-    const overflow = plan.tasks.length > maxRows;
-    const shown = plan.tasks.slice(0, overflow ? maxRows - 1 : maxRows);
-    const taskStateView = (taskState?: string) => {
-      switch (taskState) {
-        case "REMINDING":
-          return { text: "提醒中", color: p.amber };
-        case "TAKEN":
-        case "TAKEN_LATE":
-          return { text: "✓ 已服", color: p.accent };
-        case "PARTIAL":
-          return { text: "待复核", color: p.amber };
-        case "MISSED":
-          return { text: "漏药", color: "#a84c2b" };
-        case "SKIPPED":
-          return { text: "已跳过", color: p.muted };
-        default:
-          return { text: "", color: p.muted };
-      }
-    };
-    shown.forEach((task, i) => {
-      const y = listTop + i * taskRowH;
-      const cy = y + taskRowH / 2;
-      const mine = task.slot === state.selected;
-      const isRemindingTask = state.activeReminder?.taskId === task.taskId;
-      ctx.fillStyle = isRemindingTask
-        ? "rgba(182, 90, 42, 0.16)"
-        : mine
-          ? "rgba(33, 72, 59, 0.1)"
-          : "rgba(255, 250, 240, 0.55)";
+
+    if (pairing.phase === "BIND_CELEBRATING") {
+      ctx.fillStyle = p.card;
+      ctx.strokeStyle = p.accent;
+      ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.roundRect(planX, y + 4, planW, taskRowH - 8, 14);
+      ctx.roundRect(pad, bodyTop, cardW, bodyH, 26);
       ctx.fill();
-      if (mine || isRemindingTask) {
-        ctx.fillStyle = isRemindingTask ? p.amber : p.accent;
-        ctx.beginPath();
-        ctx.roundRect(planX, y + 4, 8, taskRowH - 8, [14, 0, 0, 14]);
-        ctx.fill();
-      }
-      ctx.textAlign = "left";
-      ctx.fillStyle = isRemindingTask ? p.amber : mine ? p.accent : p.ink;
-      ctx.font = `bold 32px ${NUM_FONT}`;
-      ctx.fillText(task.timeLabel, planX + 24, cy + 1);
-      ctx.font = `26px ${UI_FONT}`;
-      ctx.fillStyle = p.ink;
-      ctx.fillText(
-        `${task.slot}仓 ×${task.quantity}${task.unit}`,
-        planX + 132,
-        cy + 1,
+      ctx.stroke();
+
+      chip(
+        ctx,
+        "✓ 配对已生效",
+        pad + 36,
+        bodyTop + 56,
+        p.accent,
+        p.paper,
+        `bold 28px ${UI_FONT}`,
       );
-      const badge = taskStateView(task.state);
-      if (badge.text) {
-        ctx.textAlign = "right";
-        ctx.font = `bold 24px ${UI_FONT}`;
-        ctx.fillStyle = badge.color;
-        ctx.fillText(badge.text, planX + planW - 20, cy + 1);
-      }
-    });
-    if (overflow) {
-      ctx.textAlign = "center";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = p.accent;
+      ctx.font = `bold 64px ${UI_FONT}`;
+      ctx.fillText("绑定成功 · 正在上线", pad + 36, bodyTop + 156);
+
+      ctx.fillStyle = p.ink;
+      ctx.font = `30px ${UI_FONT}`;
+      const ownerLine = binding.patientDisplayName
+        ? `当前用药人：${binding.patientDisplayName} · 绑定纪元 #${binding.bindingEpoch ?? 1}`
+        : `绑定纪元 #${binding.bindingEpoch ?? 1} · 即将切换至常规用药界面`;
+      ctx.fillText(ownerLine, pad + 36, bodyTop + 232, cardW - 440);
+
       ctx.fillStyle = p.muted;
       ctx.font = `26px ${UI_FONT}`;
       ctx.fillText(
-        `还有 ${plan.tasks.length - shown.length} 项…`,
-        planX + planW / 2,
-        listTop + (maxRows - 0.5) * taskRowH,
+        `设备 ID：${binding.deviceId} · 型号 ${binding.deviceModel} · 特征码 ${fpDisplay}`,
+        pad + 36,
+        bodyTop + 286,
+        cardW - 440,
       );
+
+      // Right celebration status pill
+      const pillW = 340,
+        pillH = 128;
+      const pillX = pad + cardW - pillW - 36;
+      const pillY = bodyTop + (bodyH - pillH) / 2;
+      ctx.fillStyle = p.accentSoft;
+      ctx.beginPath();
+      ctx.roundRect(pillX, pillY, pillW, pillH, 22);
+      ctx.fill();
+      ctx.textAlign = "center";
+      ctx.fillStyle = p.accent;
+      ctx.font = `bold 34px ${UI_FONT}`;
+      ctx.fillText("六仓暖白齐亮", pillX + pillW / 2, pillY + 46);
+      ctx.font = `26px ${UI_FONT}`;
+      ctx.fillText("已领票 · 准备建连", pillX + pillW / 2, pillY + 90);
+    } else if (pairing.phase === "CONFIRM_OPEN") {
+      const accentColor = pairing.isRebind ? p.danger : p.accent;
+      const softFill = pairing.isRebind ? p.dangerSoft : p.accentSoft;
+      ctx.fillStyle = p.card;
+      ctx.strokeStyle = accentColor;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.roundRect(pad, bodyTop, cardW, bodyH, 26);
+      ctx.fill();
+      ctx.stroke();
+
+      chip(
+        ctx,
+        pairing.isRebind ? "重新配对警示" : "首次扫码配对",
+        pad + 36,
+        bodyTop + 54,
+        accentColor,
+        p.paper,
+        `bold 28px ${UI_FONT}`,
+      );
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = p.ink;
+      ctx.font = `bold 52px ${UI_FONT}`;
+      ctx.fillText(
+        pairing.isRebind
+          ? "重新配对将允许管理端换绑当前药盒"
+          : "开启 180 秒动态特征二维码？",
+        pad + 36,
+        bodyTop + 146,
+        1180,
+      );
+      ctx.fillStyle = p.muted;
+      ctx.font = `28px ${UI_FONT}`;
+      ctx.fillText(
+        `设备 ID：${binding.deviceId} · 型号 ${binding.deviceModel} · 特征码 ${fpDisplay}`,
+        pad + 36,
+        bodyTop + 216,
+        1180,
+      );
+      ctx.fillStyle = accentColor;
+      ctx.font = `bold 28px ${UI_FONT}`;
+      ctx.fillText(
+        pairing.isRebind
+          ? "请确认现场操作：换绑后将立即撤销旧授权会话并开启新纪元"
+          : "开启后请使用已登录管理端扫描画布上方二维码并核对特征码",
+        pad + 36,
+        bodyTop + 276,
+        1180,
+      );
+
+      const boxW = 420,
+        boxX = pad + cardW - boxW - 36;
+      ctx.fillStyle = accentColor;
+      ctx.beginPath();
+      ctx.roundRect(boxX, bodyTop + 62, boxW, 92, 20);
+      ctx.fill();
+      ctx.textAlign = "center";
+      ctx.fillStyle = p.paper;
+      ctx.font = `bold 34px ${UI_FONT}`;
+      ctx.fillText("✓ 再按「确认」开启", boxX + boxW / 2, bodyTop + 108);
+
+      ctx.fillStyle = softFill;
+      ctx.beginPath();
+      ctx.roundRect(boxX, bodyTop + 184, boxW, 84, 20);
+      ctx.fill();
+      ctx.fillStyle = accentColor;
+      ctx.font = `bold 30px ${UI_FONT}`;
+      ctx.fillText("← 按「返回」取消", boxX + boxW / 2, bodyTop + 226);
+    } else if (pairing.phase === "PAIRING_ACTIVE") {
+      const leftW = 1060;
+      const rightX = pad + leftW + 24;
+      const rightW = cardW - leftW - 24;
+      const remaining = getPairingRemainingSeconds(pairing, nowMs);
+      const urgentCountdown = remaining <= 30;
+
+      // Left card: fingerprint + short code + device identity
+      ctx.fillStyle = p.card;
+      ctx.strokeStyle = pairing.isRebind ? p.danger : p.accent;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(pad, bodyTop, leftW, bodyH, 24);
+      ctx.fill();
+      ctx.stroke();
+
+      const tagW = chip(
+        ctx,
+        "等待管理端扫码核对",
+        pad + 32,
+        bodyTop + 48,
+        p.accent,
+        p.paper,
+        `bold 26px ${UI_FONT}`,
+      );
+      if (pairing.isRebind) {
+        chip(
+          ctx,
+          "允许换绑",
+          pad + 32 + tagW + 14,
+          bodyTop + 48,
+          p.danger,
+          p.paper,
+          `bold 26px ${UI_FONT}`,
+        );
+      }
+
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = p.muted;
+      ctx.font = `26px ${UI_FONT}`;
+      ctx.fillText("肉眼核对特征码", pad + 34, bodyTop + 112);
+
+      ctx.fillStyle = p.accent;
+      ctx.font = `bold 94px ${NUM_FONT}`;
+      ctx.fillText(fpDisplay, pad + 32, bodyTop + 196);
+
+      ctx.fillStyle = p.ink;
+      ctx.font = `bold 28px ${UI_FONT}`;
+      ctx.fillText(
+        `短口令：${pairing.shortCode ?? "----"}   ·   设备：${binding.deviceId} (${binding.deviceModel})`,
+        pad + 34,
+        bodyTop + 286,
+        leftW - 68,
+      );
+
+      // Right card: countdown + instruction
+      ctx.fillStyle = p.card;
+      ctx.strokeStyle = urgentCountdown ? p.danger : p.faint;
+      ctx.lineWidth = urgentCountdown ? 3 : 2;
+      ctx.beginPath();
+      ctx.roundRect(rightX, bodyTop, rightW, bodyH, 24);
+      ctx.fill();
+      ctx.stroke();
+
+      chip(
+        ctx,
+        "二维码倒计时",
+        rightX + 32,
+        bodyTop + 48,
+        urgentCountdown ? p.dangerSoft : p.accentSoft,
+        urgentCountdown ? p.danger : p.accent,
+        `bold 26px ${UI_FONT}`,
+      );
+      ctx.textAlign = "left";
+      ctx.fillStyle = urgentCountdown ? p.danger : p.accent;
+      ctx.font = `bold 96px ${NUM_FONT}`;
+      ctx.fillText(formatCountdown(remaining), rightX + 32, bodyTop + 172);
+
+      ctx.fillStyle = p.muted;
+      ctx.font = `26px ${UI_FONT}`;
+      ctx.fillText(
+        "请在画布上方扫描二维码，核对特征码后确认",
+        rightX + 32,
+        bodyTop + 266,
+        rightW - 64,
+      );
+      ctx.fillText(
+        "按盒端「← 返回」可随时作废本次配对码",
+        rightX + 32,
+        bodyTop + 306,
+        rightW - 64,
+      );
+    } else if (pairing.phase === "PAIRING_EXPIRED") {
+      ctx.fillStyle = p.card;
+      ctx.strokeStyle = p.danger;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.roundRect(pad, bodyTop, cardW, bodyH, 26);
+      ctx.fill();
+      ctx.stroke();
+
+      chip(
+        ctx,
+        "180 秒已超时",
+        pad + 36,
+        bodyTop + 56,
+        p.danger,
+        p.paper,
+        `bold 28px ${UI_FONT}`,
+      );
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = p.danger;
+      ctx.font = `bold 56px ${UI_FONT}`;
+      ctx.fillText("配对二维码已自动失效", pad + 36, bodyTop + 156);
+      ctx.fillStyle = p.ink;
+      ctx.font = `30px ${UI_FONT}`;
+      ctx.fillText(
+        "按盒端「✓ 确认」键或点击彩屏立即刷新新的 180 秒配对码，按「← 返回」退出",
+        pad + 36,
+        bodyTop + 244,
+        cardW - 72,
+      );
+    } else {
+      // UNBOUND + IDLE
+      ctx.fillStyle = p.card;
+      ctx.strokeStyle = p.accent;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(pad, bodyTop, cardW, bodyH, 26);
+      ctx.fill();
+      ctx.stroke();
+
+      chip(
+        ctx,
+        "设备尚未绑定",
+        pad + 36,
+        bodyTop + 56,
+        p.amber,
+        p.paper,
+        `bold 28px ${UI_FONT}`,
+      );
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = p.ink;
+      ctx.font = `bold 54px ${UI_FONT}`;
+      ctx.fillText("请使用管理端扫码绑定药盒", pad + 36, bodyTop + 152, 1100);
+      ctx.fillStyle = p.muted;
+      ctx.font = `28px ${UI_FONT}`;
+      ctx.fillText(
+        `设备 ID：${binding.deviceId} · 型号 ${binding.deviceModel} · 6 仓 · 特征码 ${fpDisplay}`,
+        pad + 36,
+        bodyTop + 226,
+        1120,
+      );
+      ctx.fillText(
+        "仅支持现场确认后开启 180 秒动态二维码，管理端须先登录后扫码核对",
+        pad + 36,
+        bodyTop + 280,
+        1120,
+      );
+
+      const ctaW = 480,
+        ctaH = 128;
+      const ctaX = pad + cardW - ctaW - 36;
+      const ctaY = bodyTop + (bodyH - ctaH) / 2;
+      ctx.fillStyle = p.accent;
+      ctx.beginPath();
+      ctx.roundRect(ctaX, ctaY, ctaW, ctaH, 24);
+      ctx.fill();
+      ctx.textAlign = "center";
+      ctx.fillStyle = p.paper;
+      ctx.font = `bold 36px ${UI_FONT}`;
+      ctx.fillText("✓ 按确认键开启配对", ctaX + ctaW / 2, ctaY + 46);
+      ctx.fillStyle = "rgba(255, 250, 240, 0.85)";
+      ctx.font = `26px ${UI_FONT}`;
+      ctx.fillText("或直接点击本彩屏进入", ctaX + ctaW / 2, ctaY + 90);
+    }
+  } else {
+    // Left: slot menu, driven by the ▲/▼ keys.
+    const menuX = pad,
+      menuW = 440;
+    const rowH = bodyH / slotIds.length;
+    slotIds.forEach((id, i) => {
+      const slot = state.slots[id];
+      const y = bodyTop + i * rowH;
+      const cy = y + rowH / 2;
+      const active = id === state.selected;
+      const reminding = state.activeReminder?.slot === id;
+      if (active) {
+        ctx.fillStyle = reminding ? p.amber : p.accent;
+        ctx.beginPath();
+        ctx.roundRect(menuX, y + 3, menuW, rowH - 6, 14);
+        ctx.fill();
+      } else if (reminding) {
+        ctx.fillStyle = "rgba(182, 90, 42, 0.16)";
+        ctx.beginPath();
+        ctx.roundRect(menuX, y + 3, menuW, rowH - 6, 14);
+        ctx.fill();
+      } else if (i > 0) {
+        ctx.fillStyle = p.faint;
+        ctx.fillRect(menuX + 16, y, menuW - 32, 2);
+      }
+      ctx.textBaseline = "middle";
+      ctx.textAlign = "center";
+      ctx.font = `bold 30px ${NUM_FONT}`;
+      ctx.fillStyle = active ? p.paper : reminding ? p.amber : p.ink;
+      ctx.fillText(String(id), menuX + 34, cy + 1);
+      drawMedicineIcon(ctx, slot.medicine, menuX + 88, cy, 17, active);
+      ctx.textAlign = "left";
+      ctx.font = `${active ? "bold " : ""}30px ${UI_FONT}`;
+      ctx.fillStyle = active ? p.paper : slot.medicine ? p.ink : p.muted;
+      const name = slot.medicine
+        ? medicineCatalog[slot.medicine].shortLabel.split(" ")[0]
+        : "空仓";
+      ctx.fillText(name, menuX + 122, cy + 1, 170);
+      ctx.textAlign = "right";
+      ctx.font = `28px ${UI_FONT}`;
+      ctx.fillStyle = active ? "rgba(255, 250, 240, 0.85)" : p.muted;
+      ctx.fillText(`${slot.pills.length}粒`, menuX + menuW - 52, cy + 1);
+      const status = slotStatus(slot);
+      ctx.fillStyle = reminding
+        ? active
+          ? p.paper
+          : p.amber
+        : slot.open || slot.confirmed
+          ? active
+            ? p.paper
+            : status.color
+          : active
+            ? "rgba(255, 250, 240, 0.35)"
+            : "rgba(109, 88, 66, 0.25)";
+      ctx.beginPath();
+      ctx.arc(menuX + menuW - 26, cy, 8, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // Center: detail card for the selected slot.
+    const cardX = menuX + menuW + 20,
+      cardW = 760;
+    ctx.fillStyle = p.card;
+    ctx.strokeStyle =
+      state.activeReminder?.slot === state.selected ? p.amber : p.faint;
+    ctx.lineWidth = state.activeReminder?.slot === state.selected ? 3 : 2;
+    ctx.beginPath();
+    ctx.roundRect(cardX, bodyTop, cardW, bodyH, 24);
+    ctx.fill();
+    ctx.stroke();
+
+    const slot = state.slots[state.selected];
+    const isRemindingSelected = state.activeReminder?.slot === state.selected;
+    const status = isRemindingSelected
+      ? { label: "用药提醒", color: p.amber }
+      : slotStatus(slot);
+    const info = slot.medicine ? medicineCatalog[slot.medicine] : null;
+
+    ctx.textBaseline = "middle";
+    const chipY = bodyTop + 44;
+    const slotChipW = chip(
+      ctx,
+      `${state.selected}号仓`,
+      cardX + 28,
+      chipY,
+      isRemindingSelected ? p.amber : p.accent,
+      p.paper,
+    );
+    chip(
+      ctx,
+      status.label,
+      cardX + 28 + slotChipW + 12,
+      chipY,
+      isRemindingSelected || slot.open || slot.confirmed
+        ? `${status.color}22`
+        : p.faint,
+      status.color,
+    );
+
+    // "配药 ›" affordance: the whole screen opens the slot configuration panel.
+    ctx.font = `bold 28px ${UI_FONT}`;
+    const cfgText = "配药 ›";
+    const cfgW = ctx.measureText(cfgText).width + 36;
+    ctx.fillStyle = p.accentSoft;
+    ctx.beginPath();
+    ctx.roundRect(cardX + cardW - 28 - cfgW, chipY - 24, cfgW, 48, 24);
+    ctx.fill();
+    ctx.fillStyle = p.accent;
+    ctx.textAlign = "center";
+    ctx.fillText(cfgText, cardX + cardW - 28 - cfgW / 2, chipY + 1);
+
+    drawMedicineIcon(ctx, slot.medicine, cardX + 92, bodyTop + 150, 48);
+    ctx.textAlign = "left";
+    ctx.fillStyle = info ? p.ink : p.muted;
+    ctx.font = `bold 54px ${UI_FONT}`;
+    ctx.fillText(info ? info.name : "未装药", cardX + 172, bodyTop + 132, 540);
+    ctx.fillStyle = isRemindingSelected ? p.amber : p.muted;
+    ctx.font = `${isRemindingSelected ? "bold " : ""}26px ${UI_FONT}`;
+    const latestUnread = unreadMessages[0];
+    const subline = isRemindingSelected
+      ? "请取出计划剂量后，按盒端「确认」键完成服药"
+      : latestUnread
+        ? `留言(${latestUnread.senderName})：${latestUnread.textContent ?? "语音留言"}`
+        : info
+          ? `单粒 ${formatWeight(info.weightGrams)} · 每仓最多 6 粒`
+          : "点击屏幕或从右侧托盘取药放入";
+    ctx.fillText(subline, cardX + 174, bodyTop + 184, 540);
+
+    // Stat cells: count / weight.
+    const statTop = bodyTop + 228,
+      statH = bodyH - 228 - 20;
+    const stats = [
+      { label: "数量", value: String(slot.pills.length), unit: "粒" },
+      {
+        label: "称重",
+        value: slotWeightGrams(slot).toFixed(1),
+        unit: "g",
+      },
+    ];
+    const statW = (cardW - 56 - 16) / stats.length;
+    stats.forEach((stat, i) => {
+      const x = cardX + 28 + i * (statW + 16);
+      ctx.fillStyle = "rgba(244, 214, 172, 0.55)";
+      ctx.beginPath();
+      ctx.roundRect(x, statTop, statW, statH, 16);
+      ctx.fill();
+      ctx.textAlign = "left";
+      ctx.fillStyle = p.muted;
+      ctx.font = `26px ${UI_FONT}`;
+      ctx.fillText(stat.label, x + 22, statTop + statH / 2 + 1);
+      ctx.textAlign = "right";
+      ctx.font = `26px ${UI_FONT}`;
+      const unitW = ctx.measureText(stat.unit).width;
+      ctx.fillText(stat.unit, x + statW - 22, statTop + statH / 2 + 4);
+      ctx.fillStyle = p.ink;
+      ctx.font = `bold 44px ${NUM_FONT}`;
+      ctx.fillText(
+        stat.value,
+        x + statW - 30 - unitW,
+        statTop + statH / 2 + 2,
+      );
+    });
+
+    // Right: today's medication plan.
+    const planX = cardX + cardW + 20,
+      planW = w - pad - planX;
+    const plan = state.activePlan;
+    const planView = summarizeActivePlan(plan);
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "left";
+    ctx.fillStyle = p.ink;
+    ctx.font = `bold 30px ${UI_FONT}`;
+    ctx.fillText("用药计划", planX + 8, bodyTop + 26);
+    ctx.font = `bold 24px ${UI_FONT}`;
+    chip(
+      ctx,
+      planView.badge,
+      planX + planW - ctx.measureText(planView.badge).width - 32,
+      bodyTop + 26,
+      planView.active ? p.accentSoft : p.faint,
+      planView.active ? p.accent : p.muted,
+      `bold 24px ${UI_FONT}`,
+    );
+
+    const listTop = bodyTop + 64;
+    if (!plan || plan.status === "PAUSED" || plan.tasks.length === 0) {
+      ctx.textAlign = "center";
+      ctx.fillStyle = p.muted;
+      ctx.font = `28px ${UI_FONT}`;
+      ctx.fillText(
+        planView.summary,
+        planX + planW / 2,
+        (listTop + bodyBottom) / 2,
+        planW - 32,
+      );
+    } else {
+      const maxRows = 4;
+      const taskRowH = (bodyBottom - listTop) / maxRows;
+      const overflow = plan.tasks.length > maxRows;
+      const shown = plan.tasks.slice(0, overflow ? maxRows - 1 : maxRows);
+      const taskStateView = (taskState?: string) => {
+        switch (taskState) {
+          case "REMINDING":
+            return { text: "提醒中", color: p.amber };
+          case "TAKEN":
+          case "TAKEN_LATE":
+            return { text: "✓ 已服", color: p.accent };
+          case "PARTIAL":
+            return { text: "待复核", color: p.amber };
+          case "MISSED":
+            return { text: "漏药", color: p.danger };
+          case "SKIPPED":
+            return { text: "已跳过", color: p.muted };
+          default:
+            return { text: "", color: p.muted };
+        }
+      };
+      shown.forEach((task, i) => {
+        const y = listTop + i * taskRowH;
+        const cy = y + taskRowH / 2;
+        const mine = task.slot === state.selected;
+        const isRemindingTask = state.activeReminder?.taskId === task.taskId;
+        ctx.fillStyle = isRemindingTask
+          ? "rgba(182, 90, 42, 0.16)"
+          : mine
+            ? "rgba(33, 72, 59, 0.1)"
+            : "rgba(255, 250, 240, 0.55)";
+        ctx.beginPath();
+        ctx.roundRect(planX, y + 4, planW, taskRowH - 8, 14);
+        ctx.fill();
+        if (mine || isRemindingTask) {
+          ctx.fillStyle = isRemindingTask ? p.amber : p.accent;
+          ctx.beginPath();
+          ctx.roundRect(planX, y + 4, 8, taskRowH - 8, [14, 0, 0, 14]);
+          ctx.fill();
+        }
+        ctx.textAlign = "left";
+        ctx.fillStyle = isRemindingTask ? p.amber : mine ? p.accent : p.ink;
+        ctx.font = `bold 32px ${NUM_FONT}`;
+        ctx.fillText(task.timeLabel, planX + 24, cy + 1);
+        ctx.font = `26px ${UI_FONT}`;
+        ctx.fillStyle = p.ink;
+        ctx.fillText(
+          `${task.slot}仓 ×${task.quantity}${task.unit}`,
+          planX + 132,
+          cy + 1,
+        );
+        const badge = taskStateView(task.state);
+        if (badge.text) {
+          ctx.textAlign = "right";
+          ctx.font = `bold 24px ${UI_FONT}`;
+          ctx.fillStyle = badge.color;
+          ctx.fillText(badge.text, planX + planW - 20, cy + 1);
+        }
+      });
+      if (overflow) {
+        ctx.textAlign = "center";
+        ctx.fillStyle = p.muted;
+        ctx.font = `26px ${UI_FONT}`;
+        ctx.fillText(
+          `还有 ${plan.tasks.length - shown.length} 项…`,
+          planX + planW / 2,
+          listTop + (maxRows - 0.5) * taskRowH,
+        );
+      }
     }
   }
 
@@ -1472,17 +1820,36 @@ export function drawDeviceScreen(
     state.notice.startsWith("请先") ||
     state.notice.startsWith("疑似漏药") ||
     state.notice.includes("拒绝") ||
-    state.notice.includes("故障");
+    state.notice.includes("故障") ||
+    state.notice.includes("过期") ||
+    state.notice.includes("换绑");
   ctx.textAlign = "left";
-  ctx.fillStyle = warn ? p.amber : p.ink;
+  ctx.fillStyle = warn ? p.danger : p.ink;
   ctx.font = `${warn ? "bold " : ""}28px ${UI_FONT}`;
   ctx.fillText(state.notice, pad + 8, footY, 1160);
 
-  const hints: [string, string][] = [
-    ["▲▼", "选仓"],
-    ["✓", "确认"],
-    ["←", "返回"],
-  ];
+  const hints: [string, string][] =
+    pairing.phase === "CONFIRM_OPEN"
+      ? [
+          ["✓", "确认开启"],
+          ["←", "取消"],
+        ]
+      : pairing.phase === "PAIRING_ACTIVE"
+        ? [["←", "退出配对"]]
+        : pairing.phase === "PAIRING_EXPIRED"
+          ? [
+              ["✓", "刷新新码"],
+              ["←", "退出"],
+            ]
+          : pairing.phase === "BIND_CELEBRATING"
+            ? [["✓", "绑定成功"]]
+            : binding.status === "UNBOUND"
+              ? [["✓", "开启配对"]]
+              : [
+                  ["▲▼", "选仓"],
+                  ["✓", "确认"],
+                  ["←", "返回"],
+                ];
   let hx = w - pad - 8;
   ctx.textAlign = "right";
   for (let i = hints.length - 1; i >= 0; i--) {

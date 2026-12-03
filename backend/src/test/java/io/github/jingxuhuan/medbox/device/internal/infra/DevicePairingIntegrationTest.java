@@ -1,0 +1,219 @@
+package io.github.jingxuhuan.medbox.device.internal.infra;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
+
+/** Exercises real Flyway V1-V8 migrations, IDN-R16/17 login context, and QR pairing endpoints. */
+@SpringBootTest(
+    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+    properties = "medbox.device.jwt.secret=synthetic-integration-jwt-secret-at-least-32-bytes!!")
+@EnabledIfEnvironmentVariable(named = "DB_PASSWORD", matches = ".+")
+class DevicePairingIntegrationTest {
+  private static final String PASSWORD = "synthetic-test-only";
+  private static final ParameterizedTypeReference<Map<String, Object>> JSON =
+      new ParameterizedTypeReference<>() {};
+
+  @Autowired JdbcTemplate jdbc;
+  @Autowired PasswordEncoder passwords;
+  @LocalServerPort int port;
+
+  private UUID managerId;
+  private UUID patientId;
+  private String managerUsername;
+  private String deviceId;
+
+  @BeforeEach
+  void seedUsersAndGuardianship() {
+    managerId = UUID.randomUUID();
+    patientId = UUID.randomUUID();
+    managerUsername = "mgr-" + managerId.toString().substring(0, 8);
+    deviceId = "vbox-" + UUID.randomUUID().toString().substring(0, 8);
+
+    jdbc.update("insert into app_user (id, display_name) values (?, 'Manager User')", managerId);
+    jdbc.update("insert into app_user (id, display_name) values (?, 'Ward Patient')", patientId);
+    jdbc.update(
+        "insert into user_login_identifier (id, user_id, kind, normalized_value) values (?, ?, 'USERNAME', ?)",
+        UUID.randomUUID(),
+        managerId,
+        managerUsername);
+    jdbc.update(
+        "insert into user_password_credential (user_id, password_hash) values (?, ?)",
+        managerId,
+        passwords.encode(PASSWORD));
+    jdbc.update(
+        "insert into user_role_assignment (id, user_id, role_code, granted_by) values (?, ?, 'MANAGER', ?)",
+        UUID.randomUUID(),
+        managerId,
+        managerId);
+    jdbc.update(
+        "insert into guardianship (id, patient_id, guardian_id, status, granted_at) values (?, ?, ?, 'ACTIVE', now())",
+        UUID.randomUUID(),
+        patientId,
+        managerId);
+  }
+
+  @AfterEach
+  void cleanup() {
+    if (deviceId != null) {
+      jdbc.update("delete from device_ws_ticket where device_id = ?", deviceId);
+      jdbc.update("delete from device_pairing_session where device_id = ?", deviceId);
+      jdbc.update("delete from device_auth_session where device_id = ?", deviceId);
+      jdbc.update("delete from device_binding where device_id = ?", deviceId);
+      jdbc.update("delete from device where id = ?", deviceId);
+    }
+    if (managerId != null && patientId != null) {
+      jdbc.update("delete from guardianship where guardian_id = ?", managerId);
+      jdbc.update("delete from user_role_assignment where user_id = ?", managerId);
+      jdbc.update("delete from auth_session where user_id = ?", managerId);
+      jdbc.update("delete from user_password_credential where user_id = ?", managerId);
+      jdbc.update("delete from user_login_identifier where user_id = ?", managerId);
+      jdbc.update("delete from app_user where id in (?, ?)", managerId, patientId);
+    }
+  }
+
+  @Test
+  void endToEndLoginContextQrPairingConfirmClaimWsTicketAndUnbind() {
+    // 1. Login returns IDN-R16/17 context (roles, permissions, patients)
+    var login =
+        client()
+            .post()
+            .uri("/api/v1/auth/login/password")
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(Map.of("username", managerUsername, "password", PASSWORD))
+            .retrieve()
+            .body(JSON);
+    String userToken = (String) login.get("accessToken");
+    assertNotNull(userToken);
+    assertEquals("Manager User", login.get("displayName"));
+    assertTrue(((List<?>) login.get("permissions")).contains("device.bind"));
+    assertEquals(2, ((List<?>) login.get("patients")).size());
+
+    // 2. Box creates 180s QR pairing session
+    var created =
+        client()
+            .post()
+            .uri("/api/v1/device-pairing/sessions")
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(Map.of("deviceId", deviceId, "deviceKind", "VIRTUAL", "deviceModel", "MB6-V1"))
+            .retrieve()
+            .body(JSON);
+    String pairingId = (String) created.get("pairingId");
+    String qrPayload = (String) created.get("qrPayload");
+    String claimToken = (String) created.get("claimToken");
+
+    // 3. Unauthenticated preview must fail with 401
+    var unauth =
+        assertThrows(
+            RestClientResponseException.class,
+            () ->
+                client()
+                    .post()
+                    .uri("/api/v1/device-bindings/preview")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of("patientId", patientId.toString(), "pairingInput", qrPayload))
+                    .retrieve()
+                    .toBodilessEntity());
+    assertEquals(401, unauth.getStatusCode().value());
+
+    // 4. Authenticated preview & idempotent confirm
+    var preview =
+        client()
+            .post()
+            .uri("/api/v1/device-bindings/preview")
+            .header("Authorization", "Bearer " + userToken)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(Map.of("patientId", patientId.toString(), "pairingInput", qrPayload))
+            .retrieve()
+            .body(JSON);
+    assertEquals("NONE", preview.get("conflictType"));
+
+    String idemKey = UUID.randomUUID().toString();
+    var confirmed =
+        client()
+            .post()
+            .uri("/api/v1/device-bindings/confirm")
+            .header("Authorization", "Bearer " + userToken)
+            .header("Idempotency-Key", idemKey)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(
+                Map.of(
+                    "patientId",
+                    patientId.toString(),
+                    "pairingInput",
+                    qrPayload,
+                    "confirmRebind",
+                    false))
+            .retrieve()
+            .body(JSON);
+    assertEquals(1, ((Number) confirmed.get("bindingEpoch")).intValue());
+
+    // 5. Device claims JWT (and can serially retry on lost response), gets WS ticket & refreshes
+    var claimed =
+        client()
+            .post()
+            .uri("/api/v1/device-pairing/sessions/" + pairingId + "/claim")
+            .header("X-Pairing-Claim", claimToken)
+            .retrieve()
+            .body(JSON);
+    String deviceJwt = (String) claimed.get("accessToken");
+    assertNotNull(deviceJwt);
+
+    var ticket =
+        client()
+            .post()
+            .uri("/api/v1/device/ws-ticket")
+            .header("Authorization", "Bearer " + deviceJwt)
+            .retrieve()
+            .body(JSON);
+    assertNotNull(ticket.get("ticket"));
+
+    var refreshed =
+        client()
+            .post()
+            .uri("/api/v1/device/token/refresh")
+            .header("Authorization", "Bearer " + deviceJwt)
+            .retrieve()
+            .body(JSON);
+    assertNotNull(refreshed.get("accessToken"));
+
+    // 6. Unbind revokes active device session immediately
+    client()
+        .post()
+        .uri("/api/v1/device-bindings/" + deviceId + "/unbind")
+        .header("Authorization", "Bearer " + userToken)
+        .retrieve()
+        .toBodilessEntity();
+
+    var revokedTicket =
+        assertThrows(
+            RestClientResponseException.class,
+            () ->
+                client()
+                    .post()
+                    .uri("/api/v1/device/ws-ticket")
+                    .header("Authorization", "Bearer " + deviceJwt)
+                    .retrieve()
+                    .toBodilessEntity());
+    assertEquals(401, revokedTicket.getStatusCode().value());
+  }
+
+  private RestClient client() {
+    return RestClient.create("http://localhost:" + port);
+  }
+}

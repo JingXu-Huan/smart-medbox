@@ -430,3 +430,12 @@ export function parseServerMessage(raw: string): ServerToDeviceMessage | null {
 export function formatDecimalGrams(grams: number): string {
   return grams.toFixed(1);
 }
+
+export const WS_APP_SUBPROTOCOL = "medbox.v1" as const;
+export const WS_TICKET_SUBPROTOCOL_PREFIX = "medbox.ticket." as const;
+
+export function buildWsSubprotocols(ticket?: string | null): string[] {
+  const trimmed = ticket?.trim();
+  if (!trimmed) return [WS_APP_SUBPROTOCOL];
+  return [WS_APP_SUBPROTOCOL, `${WS_TICKET_SUBPROTOCOL_PREFIX}${trimmed}`];
+}

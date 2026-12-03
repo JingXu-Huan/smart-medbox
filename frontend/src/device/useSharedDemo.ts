@@ -1,9 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { demoReducer, initialState, type DemoAction, type DemoState } from "./model";
+import {
+  demoReducer,
+  initialState,
+  type DemoAction,
+  type DemoState,
+} from "./model";
 
 type DemoMessage = { type: "request" } | { type: "state"; state: DemoState };
 
-/** Only shares synthetic simulation state between simultaneously open, same-origin tabs. */
+/** Strip pairing/binding fields before BroadcastChannel demo sync so pairing payloads never leak across tabs. */
+function stripPairingForBroadcast(state: DemoState): DemoState {
+  const { pairing: _pairing, binding: _binding, ...rest } = state;
+  return rest;
+}
+
+/** Only shares synthetic slot simulation state between simultaneously open, same-origin tabs. */
 export function useSharedDemo() {
   const [state, setState] = useState(initialState);
   const [syncAvailable, setSyncAvailable] = useState(false);
@@ -22,10 +33,19 @@ export function useSharedDemo() {
     setSyncAvailable(true);
     channel.onmessage = (event: MessageEvent<DemoMessage>) => {
       if (event.data?.type === "request") {
-        channel.postMessage({ type: "state", state: stateRef.current } satisfies DemoMessage);
+        channel.postMessage({
+          type: "state",
+          state: stripPairingForBroadcast(stateRef.current),
+        } satisfies DemoMessage);
       } else if (event.data?.type === "state") {
-        stateRef.current = event.data.state;
-        setState(event.data.state);
+        // Never allow another tab's BroadcastChannel payload to overwrite local pairing/binding state.
+        const merged: DemoState = {
+          ...event.data.state,
+          binding: stateRef.current.binding,
+          pairing: stateRef.current.pairing,
+        };
+        stateRef.current = merged;
+        setState(merged);
       }
     };
     channel.postMessage({ type: "request" } satisfies DemoMessage);
@@ -39,7 +59,21 @@ export function useSharedDemo() {
     const next = demoReducer(stateRef.current, action);
     stateRef.current = next;
     setState(next);
-    channelRef.current?.postMessage({ type: "state", state: next } satisfies DemoMessage);
+    const isPairingAction =
+      action.type === "requestPairingOpen" ||
+      action.type === "activatePairing" ||
+      action.type === "setPairingError" ||
+      action.type === "expirePairing" ||
+      action.type === "cancelPairing" ||
+      action.type === "completePairing" ||
+      action.type === "finishBindCelebration" ||
+      action.type === "unbindDevice";
+    if (!isPairingAction) {
+      channelRef.current?.postMessage({
+        type: "state",
+        state: stripPairingForBroadcast(next),
+      } satisfies DemoMessage);
+    }
   }, []);
   return [state, dispatch, syncAvailable] as const;
 }

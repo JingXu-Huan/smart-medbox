@@ -4,6 +4,23 @@
 
 前端 Node.js 24，执行 npm ci、npm run dev。后端 JDK21，使用自带 Maven Wrapper；local profile 无数据库，仅只读项目说明与健康探针。默认业务访问拒绝，MQTT认证回调始终返回 deny。
 
+## 数据库迁移
+
+PostgreSQL 结构由 Flyway 管理：[V1–V7 迁移目录](../backend/src/main/resources/db/migration)。默认数据库配置中 Flyway 在后端启动时按版本执行待应用迁移；`local` profile 禁用数据库和 Flyway，启动它不会应用 V7。已有迁移不改写、不手工跳过版本。
+
+V4 只移除空的历史 `audit_log`；若该表有记录，V4 会以 `LEGACY_AUDIT_LOG_NOT_EMPTY` 停止，保留原数据。先导出并核验，再由部署者明确处理历史记录后重试；不能通过绕过 V4 来运行后续迁移。V5 增加角色权限和设备绑定历史，V6 适配 WebSocket 发件箱，V7 增加设备授权会话及一次性配对码摘要，不自动创建会话、配对码或 JWT。V7 字段与约束见[数据模型](data-model.md#v7设备授权会话与配对码迁移源码未执行)。
+
+数据库已配置并完成启动后，可在目标数据库中只读查看迁移记录：
+
+```sql
+SELECT version, description, success, installed_on
+FROM flyway_schema_history
+WHERE version IN ('5', '6', '7')
+ORDER BY installed_rank;
+```
+
+`success = true` 只证明对应迁移已记录为成功，不代表设备配对、JWT 认证、续期或 WebSocket 业务已经实现。当前未连接目标数据库，V7 迁移及相关验证未执行；无记录或查询失败时不能声称迁移完成。
+
 ## Docker Compose
 
 ```powershell

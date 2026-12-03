@@ -52,3 +52,11 @@ medbox:
     max-output-tokens: ${AGENT_MAX_OUTPUT_TOKENS:2048}
     call-timeout: ${AGENT_CALL_TIMEOUT:20s}
     run-timeout: ${AGENT_RUN_TIMEOUT:60s}
+  device:
+    jwt:
+      issuer: ${MEDBOX_DEVICE_JWT_ISSUER:smart-medbox}
+      audience: ${MEDBOX_DEVICE_JWT_AUDIENCE:medbox-device}
+      key-id: ${MEDBOX_DEVICE_JWT_KID:dev-hs256-1}
+      secret: ${MEDBOX_DEVICE_JWT_SECRET:}
+  cors:
+    allowed-origin-patterns: ${MEDBOX_CORS_ALLOWED_ORIGIN_PATTERNS:}

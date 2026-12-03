@@ -58,4 +58,4 @@
 
 ## 按设备绑定纪元分配版本（RX-R-DEVICE-VERSION）
 
-服务端将计划版本范围定义为 `(device_id, binding_epoch)`，不同 `planId` 共用同一序列；V1 的 UNIQUE(device_id, binding_epoch, version) 已匹配，不改旧迁移。发布用例锁住 device 当前行，重新检查绑定及权限，再在同一事务读取该纪元最高版本并分配下一个版本，持久化不可变快照及 outbox；唯一约束作为并发兜底。新纪元独立从 1 起。前端须将已应用版本高水位随设备状态持久化，包括 PAUSE/CANCEL，不能因为当前计划为空而重置；重复 commandId 返回既有处理结果，不能误报旧版本错误。旧快照保留、不猜测 planId。尚未实现/测试。
+服务端将计划版本范围定义为 `(device_id, binding_epoch)`，不同 `planId` 共用同一序列；V1 的 UNIQUE(device_id, binding_epoch, version) 已匹配，不改旧迁移。发布用例锁住 device 当前行，重新检查绑定及权限，再在同一事务读取该纪元最高版本并分配下一个版本，持久化不可变快照及 outbox；唯一约束作为并发兜底。新纪元独立从 1 起。前端须将已应用版本高水位随设备状态持久化，包括 PAUSE/CANCEL，不能因为当前计划为空而重置；重复 commandId 返回既有处理结果，不能误报旧版本错误；同一纪元同版本重连对账时，相同内容应无副作用回 APPLIED，内容冲突拒绝。previousVersion 指上一版已发布快照，不代表设备已经应用。旧快照保留、不猜测 planId。尚未实现/测试。

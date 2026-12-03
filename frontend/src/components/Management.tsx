@@ -11,11 +11,12 @@ import {
 type Props = {
   state: DemoState;
   onAction: (action: DemoAction) => void;
+  syncAvailable: boolean;
   linked: boolean;
   onLinkChange: (linked: boolean) => void;
 };
 
-export function Management({ state, onAction, linked, onLinkChange }: Props) {
+export function Management({ state, onAction, syncAvailable, linked, onLinkChange }: Props) {
   const slot = state.slots[state.selected];
   const medicine = slot.medicine ? medicineCatalog[slot.medicine] : null;
 
@@ -29,7 +30,7 @@ export function Management({ state, onAction, linked, onLinkChange }: Props) {
         <div className="page-heading">
           <div><h1>设备管理</h1><p>在这里查看药盒状态和操作药仓。</p></div>
         </div>
-        <div className="demo-banner" role="note"><strong>本地演示</strong><span>当前未连接账号或真实设备。操作仅影响同一浏览器中同时打开的本地演示页面。</span></div>
+        <div className="demo-banner" role="note"><strong>本地演示</strong><span>{syncAvailable ? "当前未连接账号或真实设备。操作仅影响同一浏览器中同时打开的本地演示页面。" : "当前未连接账号或真实设备；浏览器本地同步不可用，操作只影响当前页面。"}</span></div>
         {!linked ? (
           <section className="empty-device" aria-labelledby="empty-title">
             <div className="empty-illustration" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></div>

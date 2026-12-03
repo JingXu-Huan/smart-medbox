@@ -445,5 +445,9 @@ figcaption {
   .empty-device { grid-template-columns: 1fr; gap: 28px; padding: 30px 24px; }
   .empty-illustration { width: 150px; }
   .device-layout { grid-template-columns: 1fr; }
-  .slot-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .slot-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .slot-card { padding: 10px; min-height: 132px; }
+  .slot-card[aria-pressed="true"] { padding: 9px; }
+  .slot-top strong { font-size: 15px; }
+  .slot-medicine { font-size: 14px; overflow-wrap: anywhere; }
 }

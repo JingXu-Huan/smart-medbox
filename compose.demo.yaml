@@ -1,0 +1,8 @@
+services:
+  backend:
+    environment:
+      SPRING_PROFILES_ACTIVE: demo
+      DEMO_MQTT_URL: tcp://emqx:1883
+      DEMO_ADMIN_TOKEN: ${DEMO_ADMIN_TOKEN:?set a unique local demo admin token}
+      DEMO_DEVICE_TOKEN: ${DEMO_DEVICE_TOKEN:?set a unique local demo device token}
+      DEMO_SERVICE_TOKEN: ${DEMO_SERVICE_TOKEN:?set a unique local demo service token}

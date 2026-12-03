@@ -2,9 +2,13 @@ name: CI
 on: [push, pull_request]
 permissions:
   contents: read
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   frontend:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: frontend
@@ -20,6 +24,7 @@ jobs:
       - run: npm run build
   backend:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: backend
@@ -48,6 +53,7 @@ jobs:
   compose:
     needs: [frontend, backend]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
       POSTGRES_PASSWORD: ci-only-password
       EMQX_DASHBOARD_PASSWORD: ci-only-dashboard-password
@@ -66,3 +72,37 @@ jobs:
         run: docker compose logs --tail 100
       - if: always()
         run: docker compose down -v
+  demo-intake:
+    needs: [frontend, backend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Create ephemeral demo-only credentials
+        run: |
+          for key in POSTGRES_PASSWORD EMQX_DASHBOARD_PASSWORD EMQX_NODE_COOKIE DEMO_ADMIN_TOKEN DEMO_DEVICE_TOKEN DEMO_SERVICE_TOKEN; do
+            value=$(openssl rand -hex 24)
+            echo "::add-mask::$value"
+            printf '%s=%s\n' "$key" "$value" >> "$GITHUB_ENV"
+          done
+      - name: Start the synthetic demo
+        run: docker compose -f compose.yaml -f compose.demo.yaml up --build -d --wait --wait-timeout 150
+      - name: Verify plan, reminder rule, intake and read-back
+        working-directory: frontend
+        run: |
+          npm ci
+          node scripts/verify-demo.mjs
+      - name: Verify the browser workflow
+        working-directory: frontend
+        run: |
+          npx playwright install --with-deps chromium
+          node scripts/verify-demo-browser.mjs
+      - if: failure()
+        run: docker compose -f compose.yaml -f compose.demo.yaml logs --tail 100
+      - if: always()
+        run: docker compose -f compose.yaml -f compose.demo.yaml down -v

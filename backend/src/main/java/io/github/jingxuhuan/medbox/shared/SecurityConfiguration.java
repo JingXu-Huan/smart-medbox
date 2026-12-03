@@ -21,9 +21,16 @@ public class SecurityConfiguration {
                     .requestMatchers(
                         HttpMethod.POST, "/internal/mqtt/authn", "/internal/mqtt/authz")
                     .permitAll()
+                    .requestMatchers(HttpMethod.POST, "/api/v1/demo/plans")
+                    .permitAll()
+                    .requestMatchers(HttpMethod.GET, "/api/v1/demo/records")
+                    .permitAll()
                     .anyRequest()
                     .denyAll())
-        .csrf(csrf -> csrf.ignoringRequestMatchers("/internal/mqtt/authn", "/internal/mqtt/authz"))
+        .csrf(
+            csrf ->
+                csrf.ignoringRequestMatchers(
+                    "/internal/mqtt/authn", "/internal/mqtt/authz", "/api/v1/demo/plans"))
         .build();
   }
 }

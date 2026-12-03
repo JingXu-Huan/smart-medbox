@@ -1,4 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { DemoIntakePanel } from "./components/DemoIntakePanel";
+import { activeTask, canConfirm } from "./device/intake";
+import type { DemoPlan } from "./device/intake";
+import { DemoDevice } from "./services/demoIntake";
 import { MedboxScene } from "./components/MedboxScene";
 import { useSoundFeedback } from "./components/useSoundFeedback";
 import { initialState, selectSlot } from "./device/model";
@@ -19,6 +23,73 @@ export function App() {
   const [state, setState] = useState(initialState);
   const [view, setView] = useState<"model" | "concept">("model");
   const sound = useSoundFeedback();
+  const [device] = useState(() => new DemoDevice());
+  const [linked, setLinked] = useState(false);
+  const [online, setOnline] = useState(false);
+  const [plan, setPlan] = useState<DemoPlan | null>(null);
+  const [now, setNow] = useState(Date.now);
+  const [deviceStatus, setDeviceStatus] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [sentTask, setSentTask] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const lastReminder = useRef<string | null>(null);
+  const task = online ? activeTask(plan, now) : null;
+  useEffect(() => () => device.close(), [device]);
+  useEffect(() => {
+    if (!online) return;
+    const tick = () => setNow(Date.now());
+    tick();
+    const timer = window.setInterval(tick, 250);
+    return () => window.clearInterval(timer);
+  }, [online]);
+  useEffect(() => {
+    if (!task || lastReminder.current === task.taskId) return;
+    lastReminder.current = task.taskId;
+    setState(selectSlot(task.slot));
+    sound.play("select");
+  }, [task, sound]);
+
+  const connectDemo = (token: string) => {
+    setLinked(true);
+    setOnline(false);
+    setPlan(null);
+    setConfirmation("");
+    setState(initialState);
+    setDeviceStatus("正在连接设备");
+    device.connect(
+      token,
+      (ready, detail) => {
+        setOnline(ready);
+        setDeviceStatus(detail);
+        if (ready) sound.play("select");
+      },
+      (received) => {
+        setPlan(received);
+        setDeviceStatus("已接收模拟计划，等待到点");
+      },
+    );
+    // Unlock Web Audio synchronously on the operator's click where allowed.
+    sound.play("select");
+  };
+  const confirmLinked = async () => {
+    if (
+      !task ||
+      sending ||
+      !canConfirm(plan, Date.now(), online, state.selected, state.open)
+    )
+      return;
+    setSending(true);
+    try {
+      await device.confirm(state.selected, state.open);
+      setSentTask(task.taskId);
+      setConfirmation("Broker 已接收；是否入账请刷新后台记录。");
+      sound.play("confirm");
+    } catch (error) {
+      setConfirmation(error instanceof Error ? error.message : "发送失败");
+    } finally {
+      setSending(false);
+    }
+  };
   const change = (slot: number) => {
     setState(selectSlot(slot));
     sound.play("select");
@@ -28,6 +99,10 @@ export function App() {
     sound.play(state.open ? "close" : "open");
   };
   const confirm = () => {
+    if (linked) {
+      void confirmLinked();
+      return;
+    }
     if (!state.open || state.confirmed) return;
     setState((s) => ({ ...s, confirmed: true }));
     sound.play("confirm");
@@ -42,7 +117,7 @@ export function App() {
         <a className="brand" href="#main">
           智能药盒<span>六仓虚拟仿真</span>
         </a>
-        <span className="connection">{apiStatus}</span>
+        <span className="connection">{linked ? deviceStatus : apiStatus}</span>
       </header>
       <main id="main">
         <section className="intro">
@@ -54,7 +129,7 @@ export function App() {
           <p>
             从一个药仓开始，体验开盖、定位与确认。
             <br />
-            当前操作仅用于交互演示。
+            当前操作仅用于模拟演示。
           </p>
         </section>
         <div className="workbench">
@@ -99,7 +174,14 @@ export function App() {
                   ? "药仓已打开"
                   : "药仓已合盖"}
             </p>
-            <p>选择仓位，查看对应药仓的开盖与定位灯效果。</p>
+            <p role="status">
+              {task
+                ? `模拟任务到点：请打开 ${task.slot} 号仓后确认取药。`
+                : online && plan && now > Date.parse(plan.task.windowEnd)
+                  ? "模拟任务确认时段已结束。"
+                  : "选择仓位，查看对应药仓的开盖与定位灯效果。"}
+            </p>
+            {linked && confirmation && <p role="status">{confirmation}</p>}
             <div className="slots" role="group" aria-label="选择药仓">
               {[1, 2, 3, 4, 5, 6].map((slot) => (
                 <button
@@ -129,9 +211,16 @@ export function App() {
               </button>
               <button
                 onClick={confirm}
-                disabled={!state.open || state.confirmed}
+                disabled={
+                  linked
+                    ? sending ||
+                      !task ||
+                      sentTask === task.taskId ||
+                      !canConfirm(plan, now, online, state.selected, state.open)
+                    : !state.open || state.confirmed
+                }
               >
-                确认
+                {linked ? "确认取药" : "确认"}
               </button>
               <button
                 onClick={() =>
@@ -159,10 +248,11 @@ export function App() {
                   : "选仓、开合盖与确认时播放轻柔提示音。"}
             </p>
             <p className="local-note">
-              本地演示操作不会生成取药记录。联网计划、离线队列及业务确认将在后续接入。
+              断开设备连接时不会生成取药记录。当前不支持离线补传。
             </p>
           </aside>
         </div>
+        <DemoIntakePanel connect={connectDemo} online={online} />
       </main>
       <footer>
         <span>React · Three.js · Spring Boot · PostgreSQL</span>

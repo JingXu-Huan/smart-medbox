@@ -15,6 +15,7 @@ import {
   medicineCatalog,
   medicineKinds,
   slotIds,
+  summarizeActivePlan,
   type DemoAction,
   type DemoState,
   type DeviceKey,
@@ -282,43 +283,38 @@ export function MedboxScene({
     canvas.addEventListener("pointerleave", pointerLeave);
     canvas.addEventListener("keydown", keyDown);
     canvas.addEventListener("blur", blur);
-    let framing = false,
+    let baseDistance = 0,
       sized = false;
-    const frameView = (zoomRatio?: number) => {
-      if (framing) return;
-      framing = true;
-      const distance = camera.position.distanceTo(controls.target);
+    const frameView = (zoomRatio: number) => {
       const direction = camera.position
         .clone()
         .sub(controls.target)
         .normalize();
-      const minimum = getMedboxFrameDistance(
+      baseDistance = getMedboxFrameDistance(
         camera,
         controls.target,
         Math.max(1, host.clientWidth),
         Math.max(1, host.clientHeight),
       );
-      controls.minDistance = minimum;
-      controls.maxDistance = minimum * 2.5;
+      controls.minDistance = Math.max(6, baseDistance * 0.45);
+      controls.maxDistance = baseDistance * 2.5;
       camera.position
         .copy(controls.target)
         .addScaledVector(
           direction,
           THREE.MathUtils.clamp(
-            zoomRatio === undefined ? distance : minimum * zoomRatio,
-            minimum,
+            baseDistance * zoomRatio,
+            controls.minDistance,
             controls.maxDistance,
           ),
         );
       controls.update();
-      framing = false;
     };
-    const cameraChanged = () => frameView();
-    controls.addEventListener("change", cameraChanged);
     const resize = () => {
-      const zoomRatio = sized
-        ? camera.position.distanceTo(controls.target) / controls.minDistance
-        : 1.08;
+      const zoomRatio =
+        sized && baseDistance > 0
+          ? camera.position.distanceTo(controls.target) / baseDistance
+          : 1.08;
       const width = Math.max(1, host.clientWidth),
         height = Math.max(1, host.clientHeight);
       renderer.setSize(width, height);
@@ -449,7 +445,6 @@ export function MedboxScene({
       canvas.removeEventListener("keydown", keyDown);
       canvas.removeEventListener("blur", blur);
       canvas.removeEventListener("webglcontextlost", contextLost);
-      controls.removeEventListener("change", cameraChanged);
       controls.dispose();
       const geometries = new Set<THREE.BufferGeometry>(),
         materials = new Set<THREE.Material>();
@@ -482,6 +477,10 @@ export function MedboxScene({
           <p>本地演示：三维视图暂不可用，可在此操作药仓。</p>
           <p role="status">
             {describeSlot(state)}。{state.notice}
+          </p>
+          <p>
+            活跃用药计划（{summarizeActivePlan(state.activePlan).badge}）：
+            {summarizeActivePlan(state.activePlan).summary}
           </p>
           <div
             className="fallback-slots"

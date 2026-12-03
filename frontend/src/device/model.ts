@@ -41,10 +41,29 @@ export interface SlotState {
   medicine: MedicineKind | null;
   pills: readonly MedicineKind[];
 }
+
+export interface ActivePlanTask {
+  taskId: string;
+  slot: SlotId;
+  timeLabel: string;
+  quantity: string;
+  unit: string;
+}
+
+export interface ActiveMedicationPlan {
+  planId: string;
+  planVersion: number;
+  status: "ACTIVE" | "PAUSED";
+  source: "demo" | "backend";
+  title: string;
+  tasks: readonly ActivePlanTask[];
+}
+
 export interface DemoState {
   selected: SlotId;
   slots: Record<SlotId, SlotState>;
   holding: MedicineKind | null;
+  activePlan: ActiveMedicationPlan | null;
   notice: string;
 }
 export type DemoAction =
@@ -60,7 +79,21 @@ export type DemoAction =
       slot: SlotId;
       medicine: MedicineKind | null;
       count: number;
-    };
+    }
+  | { type: "applyPlan"; plan: ActiveMedicationPlan | null };
+
+export const defaultActivePlan: ActiveMedicationPlan = {
+  planId: "plan-demo-01",
+  planVersion: 3,
+  status: "ACTIVE",
+  source: "demo",
+  title: "每日用药计划",
+  tasks: [
+    { taskId: "t1", slot: 1, timeLabel: "08:00", quantity: "1", unit: "粒" },
+    { taskId: "t2", slot: 2, timeLabel: "14:30", quantity: "2", unit: "片" },
+    { taskId: "t3", slot: 2, timeLabel: "20:00", quantity: "2", unit: "片" },
+  ],
+};
 
 export const initialState: DemoState = {
   selected: 2,
@@ -83,8 +116,44 @@ export const initialState: DemoState = {
     6: { open: false, confirmed: false, medicine: null, pills: [] },
   },
   holding: null,
+  activePlan: defaultActivePlan,
   notice: "点击仓盖开合，点击屏幕配药或从右侧托盘取药",
 };
+
+export function summarizeActivePlan(plan: ActiveMedicationPlan | null): {
+  badge: string;
+  summary: string;
+  active: boolean;
+} {
+  if (!plan) {
+    return { badge: "无计划", summary: "等待后端下发用药计划", active: false };
+  }
+  const versionTag = `v${plan.planVersion}`;
+  if (plan.status === "PAUSED") {
+    return {
+      badge: `暂停 ${versionTag}`,
+      summary: `${plan.title} 已暂停`,
+      active: false,
+    };
+  }
+  if (plan.tasks.length === 0) {
+    return {
+      badge: `计划 ${versionTag}`,
+      summary: `${plan.title} · 暂无待服任务`,
+      active: false,
+    };
+  }
+  const visible = plan.tasks
+    .slice(0, 3)
+    .map((t) => `${t.timeLabel} ${t.slot}仓×${t.quantity}${t.unit}`);
+  const suffix =
+    plan.tasks.length > 3 ? ` +${plan.tasks.length - 3}项` : "";
+  return {
+    badge: `计划 ${versionTag}`,
+    summary: `${visible.join("  ·  ")}${suffix}`,
+    active: true,
+  };
+}
 
 export function slotWeightGrams(slot: SlotState): number {
   const tenths = slot.pills.reduce(
@@ -123,7 +192,7 @@ export function feedbackCues(
   state: DemoState,
   action: DemoAction,
 ): FeedbackCue[] {
-  if (action.type === "select") return [];
+  if (action.type === "select" || action.type === "applyPlan") return [];
   const next = demoReducer(state, action);
   if (action.type === "pick") return ["pick"];
   if (action.type === "drop") return state.holding !== null ? ["pick"] : [];
@@ -171,6 +240,18 @@ export function feedbackCues(
 }
 
 export function demoReducer(state: DemoState, action: DemoAction): DemoState {
+  if (action.type === "applyPlan") {
+    const plan = action.plan;
+    return {
+      ...state,
+      activePlan: plan,
+      notice: plan
+        ? plan.status === "PAUSED"
+          ? `用药计划 v${plan.planVersion} 已暂停`
+          : `已同步用药计划 v${plan.planVersion}（${plan.tasks.length}项）`
+        : "当前无活跃用药计划",
+    };
+  }
   if (action.type === "select")
     return { ...state, selected: action.slot, notice: "点击仓盖开合" };
   if (action.type === "pick") {

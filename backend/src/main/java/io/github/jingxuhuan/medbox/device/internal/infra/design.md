@@ -39,8 +39,13 @@ HTTP 错误使用稳定错误码和 traceId，不输出堆栈；当前统一错�
 
 ## 本轮源码责任
 
-JdbcDeviceManagementStore 只访问 device_reminder_preference 与设备拥有的 message_outbox；WebSocket 信封以稳定 commandId 原样入队，本轮不启动分发器。
+MyBatisDeviceManagementStore 只访问 device_reminder_preference 与设备拥有的 message_outbox；WebSocket 信封以稳定 commandId 原样入队，本轮不启动分发器。
 
 ## DEV-R10 的设备指针查询
 
 `MyBatisDevicePairingStore` 按患者 ID 查询最多两条设备当前指针，返回给应用层判断无绑定、一致绑定或重复/不一致历史；不跨模块读取身份私有表。确认记录复用 V8 配对会话与 V9 幂等表，不回填旧绑定。真实 PostgreSQL 执行尚未验证。
+
+
+## MyBatis-Plus 持久化约束（CONST-11）
+
+本模块管理端仓储统一改用 MyBatis-Plus Mapper 与参数化 SQL；继续参与调用方事务，保持行锁、冲突处理和 JSONB 转换。

@@ -40,4 +40,9 @@ HTTP 错误使用稳定错误码和 traceId，不输出堆栈；当前统一错�
 
 ## 本轮源码责任
 
-JdbcFollowUpStore 只访问 follow_up_issue/follow_up_action，保留原始事项及追加处置；超期暂缓通过查询条件重新可见。本轮没有对客户端开放事项创建。
+MyBatisFollowUpStore 只访问 follow_up_issue/follow_up_action，保留原始事项及追加处置；超期暂缓通过查询条件重新可见。本轮没有对客户端开放事项创建。
+
+
+## MyBatis-Plus 持久化约束（CONST-11）
+
+本模块管理端仓储统一改用 MyBatis-Plus Mapper 与参数化 SQL；继续参与调用方事务，保持行锁、冲突处理和 JSONB 转换。

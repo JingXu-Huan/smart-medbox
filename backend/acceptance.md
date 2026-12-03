@@ -122,3 +122,8 @@
 SEC-M01-AC：新增患者路由无 Bearer 时拒绝；过期会话/撤权后查询和幂等重放拒绝，错误仅含 code/traceId 且 no-store。原默认拒绝链、local 例外与设备配对路由继续保持原边界。
 
 验证状态：已补测试源码，未执行。
+
+
+## 持久化测试访问（CONST-11）
+
+数据库集成测试的数据准备和检查使用仅在测试上下文注册的 MyBatis-Plus Mapper；Flyway 仍使用配置的数据源执行独立测试 schema 迁移。既有 PostgreSQL 集成测试与 UUID TypeHandler 测试应保持原验收意义。本轮未执行验证。

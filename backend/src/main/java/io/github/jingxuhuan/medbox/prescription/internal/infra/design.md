@@ -40,4 +40,9 @@ HTTP 错误使用稳定错误码和 traceId，不输出堆栈；当前统一错�
 
 ## 本轮源码责任
 
-JdbcManagementPlanStore 只访问本模块的 management_schedule、management_plan_revision、management_plan_request、plan_version 和 plan_task；JSON 编解码与请求指纹实现 PlanFingerprint。事务由应用服务开启。
+MyBatisManagementPlanStore 只访问本模块的 management_schedule、management_plan_revision、management_plan_request、plan_version 和 plan_task；JSON 编解码与请求指纹实现 PlanFingerprint。事务由应用服务开启。
+
+
+## MyBatis-Plus 持久化约束（CONST-11）
+
+本模块管理端仓储统一改用 MyBatis-Plus Mapper 与参数化 SQL；继续参与调用方事务，保持行锁、冲突处理和 JSONB 转换。

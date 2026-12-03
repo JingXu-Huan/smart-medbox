@@ -4,11 +4,12 @@
 
 适用于 backend 全部包。[仓库 AGENTS.md](../AGENTS.md)、[后端 AGENTS.md](AGENTS.md)及当前用户要求优先；本文件不能覆盖冻结协议或放宽授权。目标包还需阅读祖先及本包的 constraints.md。
 
-本文件细化 [项目宪法](../constitution.md) 的 CONST-01 至 CONST-10；模块与包通过本文件继承原则，局部约束不得自行降低原则。需求和设计变更应标明相关 CONST 编号。
+本文件细化 [项目宪法](../constitution.md) 的 CONST-01 至 CONST-11；模块与包通过本文件继承原则，局部约束不得自行降低原则。需求和设计变更应标明相关 CONST 编号。
 
 ## 架构与业务约束
 
 - Java 21、Spring Boot、PostgreSQL；模块化单体，跨模块只使用 external 的显式接口与 DTO。
+- CONST-11：业务数据库访问统一通过 MyBatis-Plus Mapper，禁止业务及测试的数据访问直接使用 JDBC/JdbcTemplate；复杂 SQL 使用 Mapper 参数绑定并保持原事务和锁。
 - external 表示代码调用契约，不等于匿名 HTTP API；Controller 位于 internal.infra.web。
 - 领域不依赖框架、具体客户端或其他模块；基础设施实现应用/领域端口。
 - SYS-R10 / ADR-012：各模块技术适配独立放在 internal.infra，application/domain 不反向依赖 infra；同包测试与适配器一并维护包名。全局框架装配仍归 bootstrap，不为本次包组织调整扩大公开可见性或跨模块访问。

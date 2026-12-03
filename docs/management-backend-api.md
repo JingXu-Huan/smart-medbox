@@ -1,6 +1,6 @@
 # 新版管理端后端接口
 
-对应前端提交 `164c6af`。本轮只修改后端和技术文档；`ManagementApp.tsx`、`MedicationPlanForm.tsx` 目前仍使用本地演示状态，尚未调用这些新增接口。以下为已落地源码的契约，尚未运行格式化、编译、测试、迁移或端到端联调。
+对应前端提交 `164c6af`。管理端持久化使用 MyBatis-Plus Mapper。本轮只修改后端和技术文档；`ManagementApp.tsx`、`MedicationPlanForm.tsx` 目前仍使用本地演示状态，尚未调用这些新增接口。以下为已落地源码的契约，尚未运行格式化、编译、测试、迁移或端到端联调。
 
 ## 共同约定
 

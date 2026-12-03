@@ -14,7 +14,9 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
+import io.github.jingxuhuan.medbox.testsupport.FixtureDatabase;
+import io.github.jingxuhuan.medbox.testsupport.FixtureDatabaseConfiguration;
+import org.springframework.context.annotation.Import;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
@@ -23,13 +25,14 @@ import org.springframework.web.client.RestClientResponseException;
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = "medbox.device.jwt.secret=synthetic-integration-jwt-secret-at-least-32-bytes!!")
+@Import(FixtureDatabaseConfiguration.class)
 @EnabledIfEnvironmentVariable(named = "DB_PASSWORD", matches = ".+")
 class DevicePairingIntegrationTest {
   private static final String PASSWORD = "synthetic-test-only";
   private static final ParameterizedTypeReference<Map<String, Object>> JSON =
       new ParameterizedTypeReference<>() {};
 
-  @Autowired JdbcTemplate jdbc;
+  @Autowired FixtureDatabase fixtures;
   @Autowired PasswordEncoder passwords;
   @LocalServerPort int port;
 
@@ -45,23 +48,23 @@ class DevicePairingIntegrationTest {
     managerUsername = "mgr-" + managerId.toString().substring(0, 8);
     deviceId = "vbox-" + UUID.randomUUID().toString().substring(0, 8);
 
-    jdbc.update("insert into app_user (id, display_name) values (?, 'Manager User')", managerId);
-    jdbc.update("insert into app_user (id, display_name) values (?, 'Ward Patient')", patientId);
-    jdbc.update(
+    fixtures.update("insert into app_user (id, display_name) values (?, 'Manager User')", managerId);
+    fixtures.update("insert into app_user (id, display_name) values (?, 'Ward Patient')", patientId);
+    fixtures.update(
         "insert into user_login_identifier (id, user_id, kind, normalized_value) values (?, ?, 'USERNAME', ?)",
         UUID.randomUUID(),
         managerId,
         managerUsername);
-    jdbc.update(
+    fixtures.update(
         "insert into user_password_credential (user_id, password_hash) values (?, ?)",
         managerId,
         passwords.encode(PASSWORD));
-    jdbc.update(
+    fixtures.update(
         "insert into user_role_assignment (id, user_id, role_code, granted_by) values (?, ?, 'MANAGER', ?)",
         UUID.randomUUID(),
         managerId,
         managerId);
-    jdbc.update(
+    fixtures.update(
         "insert into guardianship (id, patient_id, guardian_id, status, granted_at) values (?, ?, ?, 'ACTIVE', now())",
         UUID.randomUUID(),
         patientId,
@@ -71,20 +74,20 @@ class DevicePairingIntegrationTest {
   @AfterEach
   void cleanup() {
     if (deviceId != null) {
-      jdbc.update("delete from device_ws_ticket where device_id = ?", deviceId);
-      jdbc.update("delete from device_pairing_session where device_id = ?", deviceId);
-      jdbc.update("delete from device_auth_session where device_id = ?", deviceId);
-      jdbc.update("delete from device_binding where device_id = ?", deviceId);
-      jdbc.update("delete from device where id = ?", deviceId);
+      fixtures.update("delete from device_ws_ticket where device_id = ?", deviceId);
+      fixtures.update("delete from device_pairing_session where device_id = ?", deviceId);
+      fixtures.update("delete from device_auth_session where device_id = ?", deviceId);
+      fixtures.update("delete from device_binding where device_id = ?", deviceId);
+      fixtures.update("delete from device where id = ?", deviceId);
     }
     if (managerId != null && patientId != null) {
-      jdbc.update("delete from device_binding_confirmation where actor_id = ?", managerId);
-      jdbc.update("delete from guardianship where guardian_id = ?", managerId);
-      jdbc.update("delete from user_role_assignment where user_id = ?", managerId);
-      jdbc.update("delete from auth_session where user_id = ?", managerId);
-      jdbc.update("delete from user_password_credential where user_id = ?", managerId);
-      jdbc.update("delete from user_login_identifier where user_id = ?", managerId);
-      jdbc.update("delete from app_user where id in (?, ?)", managerId, patientId);
+      fixtures.update("delete from device_binding_confirmation where actor_id = ?", managerId);
+      fixtures.update("delete from guardianship where guardian_id = ?", managerId);
+      fixtures.update("delete from user_role_assignment where user_id = ?", managerId);
+      fixtures.update("delete from auth_session where user_id = ?", managerId);
+      fixtures.update("delete from user_password_credential where user_id = ?", managerId);
+      fixtures.update("delete from user_login_identifier where user_id = ?", managerId);
+      fixtures.update("delete from app_user where id in (?, ?)", managerId, patientId);
     }
   }
 
@@ -143,7 +146,7 @@ class DevicePairingIntegrationTest {
     assertNull(beforeBind.get("binding"));
 
     // A legacy device pointer without binding history is not an unbound device.
-    jdbc.update(
+    fixtures.update(
         "insert into device (id, patient_id, binding_epoch) values (?, ?, 1)",
         deviceId,
         patientId);
@@ -158,7 +161,7 @@ class DevicePairingIntegrationTest {
                     .retrieve()
                     .toBodilessEntity());
     assertEquals(409, inconsistent.getStatusCode().value());
-    jdbc.update("delete from device where id = ?", deviceId);
+    fixtures.update("delete from device where id = ?", deviceId);
 
     String fencedKey = UUID.randomUUID().toString();
     var unknownConf =
@@ -245,7 +248,7 @@ class DevicePairingIntegrationTest {
     assertNotNull(confStatus.get("binding"));
 
     // Reproduce a successful V8 confirmation with no corresponding V9 row.
-    jdbc.update(
+    fixtures.update(
         "delete from device_binding_confirmation where actor_id = ? and idempotency_key = ?",
         managerId,
         idemKey);

@@ -14,6 +14,9 @@ import io.github.jingxuhuan.medbox.device.internal.infra.persistence.DeviceBindi
 import io.github.jingxuhuan.medbox.device.internal.infra.persistence.DeviceBindingMapper;
 import io.github.jingxuhuan.medbox.device.internal.infra.persistence.DeviceBindingPo;
 import io.github.jingxuhuan.medbox.device.internal.infra.persistence.DeviceMapper;
+import io.github.jingxuhuan.medbox.device.internal.infra.persistence.DeviceManagementMapper;
+import io.github.jingxuhuan.medbox.event.internal.infra.persistence.FollowUpMapper;
+import io.github.jingxuhuan.medbox.prescription.internal.infra.persistence.ManagementPlanMapper;
 import io.github.jingxuhuan.medbox.device.internal.infra.persistence.DevicePairingSessionMapper;
 import io.github.jingxuhuan.medbox.device.internal.infra.persistence.DevicePairingSessionPo;
 import io.github.jingxuhuan.medbox.device.internal.infra.persistence.DevicePo;
@@ -49,6 +52,9 @@ class MyBatisMapperRegistrationTest {
             AuthSessionMapper.class,
             AccountAuthorizationMapper.class,
             DeviceMapper.class,
+            DeviceManagementMapper.class,
+            FollowUpMapper.class,
+            ManagementPlanMapper.class,
             DeviceBindingMapper.class,
             DevicePairingSessionMapper.class,
             DeviceAuthSessionMapper.class,
@@ -67,6 +73,9 @@ class MyBatisMapperRegistrationTest {
             Map.entry(UserPasswordCredentialPo.class, "user_password_credential"),
             Map.entry(AuthSessionPo.class, "auth_session"),
             Map.entry(DevicePo.class, "device"),
+            Map.entry(DeviceManagementMapper.ReminderRow.class, "device_reminder_preference"),
+            Map.entry(FollowUpMapper.IssueRow.class, "follow_up_issue"),
+            Map.entry(ManagementPlanMapper.ScheduleRow.class, "management_schedule"),
             Map.entry(DeviceBindingPo.class, "device_binding"),
             Map.entry(DevicePairingSessionPo.class, "device_pairing_session"),
             Map.entry(DeviceAuthSessionPo.class, "device_auth_session"),

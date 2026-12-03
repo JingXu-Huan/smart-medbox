@@ -16,23 +16,27 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.jdbc.core.JdbcTemplate;
+import io.github.jingxuhuan.medbox.testsupport.FixtureDatabase;
+import io.github.jingxuhuan.medbox.testsupport.FixtureDatabaseConfiguration;
+import org.springframework.context.annotation.Import;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** The CI PostgreSQL service exercises actual Flyway startup, without local DB setup. */
 @SpringBootTest
+@Import(FixtureDatabaseConfiguration.class)
 @EnabledIfEnvironmentVariable(named = "DB_PASSWORD", matches = ".+")
 @Transactional
 class DatabaseSmokeTest {
-  @Autowired JdbcTemplate jdbc;
+  @Autowired FixtureDatabase fixtures;
+  @Autowired Flyway flyway;
 
   @Test
   void foundationalMigrationsHaveBeenApplied() {
     assertEquals(
         4,
-        jdbc.queryForObject(
+        fixtures.queryForObject(
             """
             select count(*) from flyway_schema_history
             where success = true and version in ('1', '2', '3', '4')
@@ -44,7 +48,7 @@ class DatabaseSmokeTest {
   void businessSchemaHasNoPhysicalForeignKeys() {
     assertEquals(
         0,
-        jdbc.queryForObject(
+        fixtures.queryForObject(
             """
             select count(*)
             from pg_constraint constraint_record
@@ -59,7 +63,7 @@ class DatabaseSmokeTest {
   void businessSchemaHasNoDatabaseLogTable() {
     assertEquals(
         0,
-        jdbc.queryForObject(
+        fixtures.queryForObject(
             """
             select count(*) from pg_tables
             where schemaname = current_schema() and tablename = 'audit_log'
@@ -75,7 +79,7 @@ class DatabaseSmokeTest {
         new String[] {"user_login_identifier", "user_password_credential", "auth_session"}) {
       assertEquals(
           0,
-          jdbc.queryForObject(
+          fixtures.queryForObject(
               "select count(*) from " + table + " where user_id = ?", Integer.class, userId));
     }
   }
@@ -85,13 +89,13 @@ class DatabaseSmokeTest {
     UUID userId = insertUser();
     String encoded =
         PasswordEncoderFactories.createDelegatingPasswordEncoder().encode("synthetic-test-only");
-    jdbc.update(
+    fixtures.update(
         "insert into user_password_credential (user_id, password_hash) values (?, ?)",
         userId,
         encoded);
     insertSession(userId, "a".repeat(64));
 
-    jdbc.update(
+    fixtures.update(
         """
         update auth_session set revoked_at = now(), revocation_reason = 'USER_LOGOUT'
         where user_id = ?
@@ -100,7 +104,7 @@ class DatabaseSmokeTest {
 
     assertEquals(
         1,
-        jdbc.queryForObject(
+        fixtures.queryForObject(
             """
             select count(*) from auth_session
             where user_id = ? and revoked_at is not null and revocation_reason = 'USER_LOGOUT'
@@ -109,7 +113,7 @@ class DatabaseSmokeTest {
             userId));
     assertEquals(
         encoded,
-        jdbc.queryForObject(
+        fixtures.queryForObject(
             "select password_hash from user_password_credential where user_id = ?",
             String.class,
             userId));
@@ -142,7 +146,7 @@ class DatabaseSmokeTest {
     assertThrows(
         DataIntegrityViolationException.class,
         () ->
-            jdbc.update(
+            fixtures.update(
                 "insert into user_password_credential (user_id, password_hash) values (?, ?)",
                 userId,
                 unsafeEncoding));
@@ -165,7 +169,7 @@ class DatabaseSmokeTest {
     assertThrows(
         DataIntegrityViolationException.class,
         () ->
-            jdbc.update(
+            fixtures.update(
                 """
                 insert into auth_session (id, user_id, token_digest, auth_version, expires_at)
                 values (?, ?, ?, 1, now())
@@ -181,7 +185,7 @@ class DatabaseSmokeTest {
 
     assertThrows(
         DataIntegrityViolationException.class,
-        () -> jdbc.update("update app_user set status = 'ARCHIVED' where id = ?", userId));
+        () -> fixtures.update("update app_user set status = 'ARCHIVED' where id = ?", userId));
   }
 
   @Test
@@ -194,12 +198,12 @@ class DatabaseSmokeTest {
 
     try {
       migrateTestSchema(schema, "2");
-      jdbc.update(
+      fixtures.update(
           "insert into " + schema + ".app_user (id, display_name, created_at) values (?, ?, ?)",
           userId,
           "Synthetic legacy profile",
           createdAt);
-      jdbc.update(
+      fixtures.update(
           "insert into " + schema + ".device (id, patient_id) values ('synthetic-upgrade-box', ?)",
           userId);
 
@@ -207,7 +211,7 @@ class DatabaseSmokeTest {
 
       assertEquals(
           1,
-          jdbc.queryForObject(
+          fixtures.queryForObject(
               """
               select count(*) from %s.app_user
               where id = ? and display_name = 'Synthetic legacy profile'
@@ -220,7 +224,7 @@ class DatabaseSmokeTest {
               createdAt));
       assertEquals(
           1,
-          jdbc.queryForObject(
+          fixtures.queryForObject(
               "select count(*) from " + schema + ".device where patient_id = ? and binding_epoch = 1",
               Integer.class,
               userId));
@@ -228,16 +232,16 @@ class DatabaseSmokeTest {
           new String[] {"user_login_identifier", "user_password_credential", "auth_session"}) {
         assertEquals(
             0,
-            jdbc.queryForObject("select count(*) from " + schema + "." + table, Integer.class));
+            fixtures.queryForObject("select count(*) from " + schema + "." + table, Integer.class));
       }
       assertEquals(
           0,
-          jdbc.queryForObject(
+          fixtures.queryForObject(
               "select count(*) from pg_tables where schemaname = ? and tablename = 'audit_log'",
               Integer.class,
               schema));
     } finally {
-      jdbc.execute("drop schema if exists " + schema + " cascade");
+      fixtures.execute("drop schema if exists " + schema + " cascade");
     }
   }
 
@@ -251,10 +255,10 @@ class DatabaseSmokeTest {
 
     try {
       migrateTestSchema(schema, "3");
-      jdbc.update(
+      fixtures.update(
           "insert into " + schema + ".app_user (id, display_name) values (?, 'Synthetic actor')",
           actorId);
-      jdbc.update(
+      fixtures.update(
           """
           insert into %s.audit_log (id, actor_id, action, target_id, source)
           values (?, ?, 'SYNTHETIC_OPERATION', 'synthetic-target', 'TEST')
@@ -268,24 +272,24 @@ class DatabaseSmokeTest {
 
       assertEquals(
           1,
-          jdbc.queryForObject(
+          fixtures.queryForObject(
               "select count(*) from " + schema + ".audit_log where id = ? and actor_id = ?",
               Integer.class,
               logId,
               actorId));
       assertEquals(
           0,
-          jdbc.queryForObject(
+          fixtures.queryForObject(
               "select count(*) from " + schema + ".flyway_schema_history where version = '4' and success",
               Integer.class));
     } finally {
-      jdbc.execute("drop schema if exists " + schema + " cascade");
+      fixtures.execute("drop schema if exists " + schema + " cascade");
     }
   }
 
   private void migrateTestSchema(String schema, String target) {
     Flyway.configure()
-        .dataSource(Objects.requireNonNull(jdbc.getDataSource()))
+        .dataSource(Objects.requireNonNull(flyway.getConfiguration().getDataSource()))
         .schemas(schema)
         .defaultSchema(schema)
         .target(target)
@@ -295,12 +299,12 @@ class DatabaseSmokeTest {
 
   private UUID insertUser() {
     UUID id = UUID.randomUUID();
-    jdbc.update("insert into app_user (id, display_name) values (?, 'Synthetic profile')", id);
+    fixtures.update("insert into app_user (id, display_name) values (?, 'Synthetic profile')", id);
     return id;
   }
 
   private void insertUsername(UUID userId, String username) {
-    jdbc.update(
+    fixtures.update(
         """
         insert into user_login_identifier (id, user_id, kind, normalized_value)
         values (?, ?, 'USERNAME', ?)
@@ -311,7 +315,7 @@ class DatabaseSmokeTest {
   }
 
   private void insertSession(UUID userId, String digest) {
-    jdbc.update(
+    fixtures.update(
         """
         insert into auth_session (id, user_id, token_digest, auth_version, expires_at)
         values (?, ?, ?, 1, now() + interval '1 day')

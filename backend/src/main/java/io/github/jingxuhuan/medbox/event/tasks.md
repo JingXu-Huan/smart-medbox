@@ -86,3 +86,10 @@
 - [x] EVT-M01-T：实现管理端公开契约、应用编排、持久化/HTTP 适配及边界测试源码；关联 EVT-M01-AC。运行验证单独记录。
 
 实现依据：本模块 Management* 公开契约与应用服务、相关适配器及 V11（库存仅提供明确不可用的查询，不新增台账）。测试源码已补，未格式化、未编译、未执行测试或迁移，未验证 WS 业务联调；详见仓库 docs/management-backend-api.md。
+
+
+## MyBatis-Plus 持久化约束（CONST-11）
+
+- [x] CONST-11-T：将管理端仓储从 JdbcTemplate 迁移到 MyBatis-Plus Mapper，保留原 SQL 语义；测试和迁移验证另记。
+
+实现源码已切换至 MyBatis-Plus Mapper；行锁与 PostgreSQL 专用语句通过参数化 Mapper 保留。未执行测试、数据库迁移或格式化。

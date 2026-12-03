@@ -109,3 +109,8 @@ DatabaseSmokeTest 检查必要基础版本 V1 至 V4 的成功记录，不约束
 - [x] API-M01-T：bootstrap.web 统一新管理接口错误映射，设备提醒 Controller 使用局部 advice，均不查询业务表。
 
 未执行格式化、编译、测试或迁移，完整验证交给 CI。
+
+
+## 持久化测试访问（CONST-11）
+
+- [x] 将数据库集成测试的数据准备与断言改为测试专用 MyBatis-Plus Mapper；保留迁移和数据库约束验收，验证状态另行记录。

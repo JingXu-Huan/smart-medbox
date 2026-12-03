@@ -4,7 +4,7 @@
 
 让页面、CSV 和 Agent 共用经过授权过滤的查询条件、统计口径与任务明细。
 
-当前仅有分层占位；报表查询、CSV 和待跟进明细尚未实现。
+新增管理端今日与 7/30 日计划任务查询源码；确认链路未接入，完成率等指标明确未知，CSV 和真实依从性统计仍待实现。
 
 已有依据：当前仅有 package-info.java 职责占位。
 
@@ -31,3 +31,8 @@
 [需求](requirements.md) · [模块设计](design.md) · [约束](constraints.md) · [任务](tasks.md) · [验收](acceptance.md)
 
 需求定义可观察结果；实现接口、模型和事务由 design.md 维护。需求变化时同步 tasks.md 和 acceptance.md。
+
+
+## 2026-12-03 管理端适配
+
+RPT-M01（CONST-03/04/05/06/09/10）：管理端今日与 7/30 日图表复用已发布任务查询；通过各模块 external 聚合，UTC 存储、请求显式 IANA 时区、区间左闭右开。设备确认/同步链路未完成时确认数、按时率、连续达标为 null，dataStatus=UNAVAILABLE。

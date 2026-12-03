@@ -8,7 +8,7 @@
 
 ## 规格与现状
 
-当前仅有分层占位；报表查询、CSV 和待跟进明细尚未实现。
+新增管理端今日与 7/30 日计划任务查询源码；确认链路未接入，完成率等指标明确未知，CSV 和真实依从性统计仍待实现。
 
 本层落实 统一授权查询与报表 的权限、用例顺序与事务。规格编号及业务验收见[模块 SDD](../../design.md)。
 
@@ -21,7 +21,7 @@
 3. 按任务键合并最新有效结果与同步状态，应用统一时区和分类口径。
 4. 返回统一结果给页面/CSV/Agent；长时间导出在读取或交付阶段重新核验权限，具体一致性策略实施前确定。
 
-本层当前无 Java 用例实现；上面的流程是实现顺序。
+本层已有本轮管理端适配用例；上面涉及其他业务的完整流程仍为后续实现顺序。
 
 ## 事务、幂等和失败
 
@@ -32,3 +32,13 @@
 - CSV 中来源于用户文本的单元格应按表格软件可解释内容处理，避免公式被误执行。
 
 允许的跨模块依赖：`identity.external`、`prescription.external`、`device.external`、`event.external`、`inventory.external`。同一数据库中的协作用例也不能直接读取对方实体或表。
+
+
+## 管理端适配设计（RPT-M01）
+
+本包按模块新增规格实现对应公开 DTO、用例或适配器；公开边界、输入/输出和失败语义见仓库 docs/management-backend-api.md；尚未运行验证。
+
+
+## 本轮源码责任
+
+ManagementReportService 通过 prescription.external.ManagementPlans.tasks 获取按快照生效区间去重的已发布任务，不跨表查询。序列填完整自然日，但确认与率保持 null；report Controller 的库存查询使用 inventory.external。

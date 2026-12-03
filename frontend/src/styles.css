@@ -407,3 +407,12 @@ figcaption {
 .demo-panel li {
   margin-block: 0.5rem;
 }
+
+@media (max-width: 480px) {
+  .view-switch .demo-nav {
+    position: absolute;
+    inset-block-start: 100%;
+    inset-inline-start: 0;
+    white-space: nowrap;
+  }
+}

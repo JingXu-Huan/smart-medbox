@@ -1,16 +1,15 @@
-import { useReducer, useState } from "react";
+import { useState } from "react";
+import { useSharedDemo } from "./device/useSharedDemo";
 import { MedboxScene } from "./components/MedboxScene";
 import { SlotFillPanel } from "./components/SlotFillPanel";
 import {
-  demoReducer,
   describeSlot,
   formatWeight,
-  initialState,
   medicineCatalog,
 } from "./device/model";
 
 export function App() {
-  const [state, dispatch] = useReducer(demoReducer, initialState);
+  const [state, dispatch] = useSharedDemo();
   const [view, setView] = useState<"model" | "concept">("model");
   const [soundOn, setSoundOn] = useState(true);
   const [fillOpen, setFillOpen] = useState(false);

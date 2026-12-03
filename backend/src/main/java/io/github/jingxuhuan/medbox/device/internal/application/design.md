@@ -32,3 +32,13 @@
 - 旧版本、错误纪元、错误任务或未关联回执不得标为已应用；旧连接离线消息不覆盖新状态。
 
 允许的跨模块依赖：`identity.external`。同一数据库中的协作用例也不能直接读取对方实体或表。
+
+
+## 管理端适配设计（DEV-M01）
+
+本包按模块新增规格实现对应公开 DTO、用例或适配器；公开边界、输入/输出和失败语义见仓库 docs/management-backend-api.md；尚未运行验证。
+
+
+## 本轮源码责任
+
+DeviceManagementService 实现 DeviceManagement 和 DevicePlanGateway；绑定锁定/入队使用 MANDATORY 传播，检查当前设备指针与绑定历史，不把 QUEUED 当 APPLIED。提醒偏好保存使用乐观版本，状态 SAVED_NOT_APPLIED。

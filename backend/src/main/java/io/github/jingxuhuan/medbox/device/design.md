@@ -73,3 +73,8 @@ V6 新增 `message_outbox.message_type`，新 WebSocket 消息以非空 `message
 ## 已选择的设备 JWT 方案（DEV-R09）
 
 虚拟设备通过 WSS 首帧 AUTH 进行设备 JWT 校验，而不是把 token 放进 URL；未认证连接不允许业务数据。设备 JWT 72 小时有效，由可撤销设备授权会话约束；提前 24 小时经连接内 AUTH_RENEW 更新，新 token 本地保存后通过 AUTH_UPDATE 更新连接认证到期时间。管理用户经授权发放一次性五分钟配对码以开通或恢复设备授权。配对与授权会话只存身份引用、时间和摘要，不存原始 JWT/配对码。撤销和换绑必须阻断续期、消息及连接；并发续期和回复丢失按 [设备鉴权设计](../../../../../../../../../docs/device-authentication-design.md) 处理。尚未实现。
+
+
+## 2026-12-03 管理端适配
+
+以当前新版管理端为输入；具体 HTTP 契约和事务边界见仓库 docs/management-backend-api.md。公开绑定锁定及计划命令事务入队契约；通过当前 device 指针和 device_binding 双重校验，拒绝失效纪元。提醒设置保存在独立业务配置表，乐观版本控制；保存不等于已应用。

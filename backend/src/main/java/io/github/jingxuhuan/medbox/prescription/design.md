@@ -4,7 +4,7 @@
 
 [需求](requirements.md) · [模块设计](design.md) · [约束](constraints.md) · [任务](tasks.md) · [验收](acceptance.md)
 
-已定义 MedicationPlanCandidate 和 CandidatePlanValidator，并实现候选语义校验；V1 已有 plan_version，处方、计划任务、核对持久化和发布用例尚未实现。
+已定义候选 DTO 与语义校验；新增 ManagementPlans 管理端方案、不可变修订、计划任务和事务 outbox 发布源码。正式处方来源/审批流、设备分发及回执入账仍未完成；本轮未执行验证。
 
 待实现接口和模型是建议设计，落代码前细化方法签名与失败语义。
 
@@ -59,3 +59,8 @@
 ## 按设备绑定纪元分配版本（RX-R-DEVICE-VERSION）
 
 服务端将计划版本范围定义为 `(device_id, binding_epoch)`，不同 `planId` 共用同一序列；V1 的 UNIQUE(device_id, binding_epoch, version) 已匹配，不改旧迁移。发布用例锁住 device 当前行，重新检查绑定及权限，再在同一事务读取该纪元最高版本并分配下一个版本，持久化不可变快照及 outbox；唯一约束作为并发兜底。新纪元独立从 1 起。前端须将已应用版本高水位随设备状态持久化，包括 PAUSE/CANCEL，不能因为当前计划为空而重置；重复 commandId 返回既有处理结果，不能误报旧版本错误；同一纪元同版本重连对账时，相同内容应无副作用回 APPLIED，内容冲突拒绝。previousVersion 指上一版已发布快照，不代表设备已经应用。旧快照保留、不猜测 planId。尚未实现/测试。
+
+
+## 2026-12-03 管理端适配
+
+以当前新版管理端为输入；具体 HTTP 契约和事务边界见仓库 docs/management-backend-api.md。多药品计划采用服务端 UUID、十进制字符串、每日时点、起止日期、IANA 时区及人工核对声明。保存、启停与发布均逐次验证 plan.manage；不可变修订保留 actor/source。发布汇总所有启用方案为单一设备快照，防止 REPLACE 覆盖其他方案；同仓不同药品的重叠日期拒绝发布。设备版本按绑定纪元递增，版本、任务、outbox 同事务。

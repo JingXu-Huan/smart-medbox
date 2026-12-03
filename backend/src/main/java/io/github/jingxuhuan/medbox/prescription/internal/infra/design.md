@@ -8,7 +8,7 @@
 
 ## 规格与现状
 
-已定义 MedicationPlanCandidate 和 CandidatePlanValidator，并实现候选语义校验；V1 已有 plan_version，处方、计划任务、核对持久化和发布用例尚未实现。
+已定义候选 DTO 与语义校验；新增 ManagementPlans 管理端方案、不可变修订、计划任务和事务 outbox 发布源码。正式处方来源/审批流、设备分发及回执入账仍未完成；本轮未执行验证。
 
 本层实现持久化、协议和外部服务适配，业务依据见[模块 SDD](../../design.md)。
 
@@ -31,3 +31,13 @@
 未来 HTTP 入口归 internal.infra.web；仅映射协议、校验输入和调用用例。其他适配子包按真实实现需要创建并补充 SDD。
 
 HTTP 错误使用稳定错误码和 traceId，不输出堆栈；当前统一错误处理尚未实现。日志不含完整处方、令牌、密钥或真实患者内容。
+
+
+## 管理端适配设计（RX-M01）
+
+本包按模块新增规格实现对应公开 DTO、用例或适配器；公开边界、输入/输出和失败语义见仓库 docs/management-backend-api.md；尚未运行验证。
+
+
+## 本轮源码责任
+
+JdbcManagementPlanStore 只访问本模块的 management_schedule、management_plan_revision、management_plan_request、plan_version 和 plan_task；JSON 编解码与请求指纹实现 PlanFingerprint。事务由应用服务开启。

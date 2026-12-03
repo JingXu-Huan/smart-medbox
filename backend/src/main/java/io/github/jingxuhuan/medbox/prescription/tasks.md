@@ -4,7 +4,7 @@
 
 [需求](requirements.md) · [模块设计](design.md) · [约束](constraints.md) · [任务](tasks.md) · [验收](acceptance.md)
 
-已定义 MedicationPlanCandidate 和 CandidatePlanValidator，并实现候选语义校验；V1 已有 plan_version，处方、计划任务、核对持久化和发布用例尚未实现。
+已定义候选 DTO 与语义校验；新增 ManagementPlans 管理端方案、不可变修订、计划任务和事务 outbox 发布源码。正式处方来源/审批流、设备分发及回执入账仍未完成；本轮未执行验证。
 
 按设计依赖推进，未决项只阻塞与它相关的任务。以下是待实施或持续维护的任务；代码已有不等于已完成验证。
 
@@ -90,3 +90,10 @@
 ## 设备纪元计划版本
 
 - [ ] RX-T-DEVICE-VERSION：按设备+绑定纪元加锁分配递增版本，连接发布事务与 outbox；设备端持久化高水位并幂等处理重复命令。关联 RX-R-DEVICE-VERSION 和 RX-AC-DEVICE-VERSION01–03。
+
+
+## 2026-12-03 管理端适配
+
+- [x] RX-M01-T：实现管理端公开契约、应用编排、持久化/HTTP 适配及边界测试源码；关联 RX-M01-AC。运行验证单独记录。
+
+实现依据：本模块 Management* 公开契约与应用服务、相关适配器及 V10（库存仅提供明确不可用的查询，不新增台账）。测试源码已补，未格式化、未编译、未执行测试或迁移，未验证 WS 业务联调；详见仓库 docs/management-backend-api.md。

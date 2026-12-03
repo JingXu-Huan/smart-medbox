@@ -8,7 +8,7 @@
 
 ## 规格与现状
 
-已定义 MedicationPlanCandidate 和 CandidatePlanValidator，并实现候选语义校验；V1 已有 plan_version，处方、计划任务、核对持久化和发布用例尚未实现。
+已定义候选 DTO 与语义校验；新增 ManagementPlans 管理端方案、不可变修订、计划任务和事务 outbox 发布源码。正式处方来源/审批流、设备分发及回执入账仍未完成；本轮未执行验证。
 
 目标：向模块外提供 处方核对与计划版本 的稳定用例接口与显式 DTO。行为依据见[模块规格](../requirements.md)中的 RX-R01 至 RX-R04。
 
@@ -29,3 +29,8 @@
 ## 已实现候选契约
 
 MedicationPlanCandidate 为不可变 record，药品数组、时刻与警告列表防御性复制。Dose.quantity 为十进制字符串或 null，领域使用 BigDecimal 检查；日期使用 LocalDate。CandidatePlanValidator 返回结构化 violations 和 reviewIssues，前者阻止接受，后者要求人工补全。完整字段见 [候选数据结构](../../../../../../../../../../docs/medication-plan-extraction.md)。
+
+
+## 管理端适配设计（RX-M01）
+
+本包按模块新增规格实现对应公开 DTO、用例或适配器；公开边界、输入/输出和失败语义见仓库 docs/management-backend-api.md；尚未运行验证。

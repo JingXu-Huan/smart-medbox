@@ -32,3 +32,8 @@
 - 版本分配/并发控制端口：按设备与纪元防止并发版本冲突。
 
 本包不依赖 Spring、MQTT 客户端、JDBC、应用层、具体基础设施或其他模块。数量使用 BigDecimal 和明确单位；涉及计划时间时另保留 IANA 时区。
+
+
+## 本轮源码责任
+
+ManagementSchedulePolicy 实现本轮计划字段校验、虚拟剂型限制与 DST 不存在/歧义时刻拒绝；不依赖框架或 external DTO。

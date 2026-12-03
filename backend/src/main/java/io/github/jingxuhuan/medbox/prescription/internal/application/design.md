@@ -8,7 +8,7 @@
 
 ## 规格与现状
 
-已定义 MedicationPlanCandidate 和 CandidatePlanValidator，并实现候选语义校验；V1 已有 plan_version，处方、计划任务、核对持久化和发布用例尚未实现。
+已定义候选 DTO 与语义校验；新增 ManagementPlans 管理端方案、不可变修订、计划任务和事务 outbox 发布源码。正式处方来源/审批流、设备分发及回执入账仍未完成；本轮未执行验证。
 
 本层落实 处方核对与计划版本 的权限、用例顺序与事务。规格编号及业务验收见[模块 SDD](../../design.md)。
 
@@ -21,7 +21,7 @@
 3. 发布时通过 device.external 核对当前绑定，分配并发安全的新版本。
 4. 在同一数据库事务中保存版本及操作者/来源字段，并调用设备模块的事务性入队契约写 outbox；网络投递在提交后进行。
 
-本层当前无 Java 用例实现；上面的流程是实现顺序。
+本层已有本轮管理端适配用例；上面涉及其他业务的完整流程仍为后续实现顺序。
 
 ## 事务、幂等和失败
 
@@ -36,3 +36,13 @@
 ## 本轮实现
 
 CandidatePlanValidationService 实现 external.CandidatePlanValidator，把公开 DTO 映射为本模块领域字段后调用 CandidatePlanPolicy。该用例没有网络、数据库事务或批准副作用。上面的核对/发布流程仍待实现。
+
+
+## 管理端适配设计（RX-M01）
+
+本包按模块新增规格实现对应公开 DTO、用例或适配器；公开边界、输入/输出和失败语义见仓库 docs/management-backend-api.md；尚未运行验证。
+
+
+## 本轮源码责任
+
+ManagementPlanService 以排期行为入口，用持久化幂等键和排期行锁串行化修订，再经 DevicePlanGateway 锁当前设备行；计划版本、任务、outbox 和成功幂等结果同事务。方案启停采用追加修订，设备版本跨方案共用。

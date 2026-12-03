@@ -31,3 +31,13 @@
 已有子包：[mqtt](mqtt/design.md)、[web](web/design.md)。
 
 HTTP 错误使用稳定错误码和 traceId，不输出堆栈；当前统一错误处理尚未实现。日志不含完整处方、令牌、密钥或真实患者内容。
+
+
+## 管理端适配设计（DEV-M01）
+
+本包按模块新增规格实现对应公开 DTO、用例或适配器；公开边界、输入/输出和失败语义见仓库 docs/management-backend-api.md；尚未运行验证。
+
+
+## 本轮源码责任
+
+JdbcDeviceManagementStore 只访问 device_reminder_preference 与设备拥有的 message_outbox；WebSocket 信封以稳定 commandId 原样入队，本轮不启动分发器。

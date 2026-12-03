@@ -10,7 +10,7 @@
 
 封装 处方核对与计划版本 的实现，满足[模块规格](../requirements.md) RX-R01 至 RX-R04。其他模块不能依赖本包及子包。
 
-已定义 MedicationPlanCandidate 和 CandidatePlanValidator，并实现候选语义校验；V1 已有 plan_version，处方、计划任务、核对持久化和发布用例尚未实现。
+已定义候选 DTO 与语义校验；新增 ManagementPlans 管理端方案、不可变修订、计划任务和事务 outbox 发布源码。正式处方来源/审批流、设备分发及回执入账仍未完成；本轮未执行验证。
 
 ## 分层设计
 

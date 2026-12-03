@@ -26,3 +26,8 @@
 调用方：`project`、`prescription`、`event`、`report`。
 
 DeviceProtocolQuery 是当前唯一已实现契约；命令“已入队”、Broker“已接收”和设备“已应用”必须使用不同语义。
+
+
+## 管理端适配设计（DEV-M01）
+
+本包按模块新增规格实现对应公开 DTO、用例或适配器；公开边界、输入/输出和失败语义见仓库 docs/management-backend-api.md；尚未运行验证。

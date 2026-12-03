@@ -4,7 +4,7 @@
 
 保存处方来源与候选字段，经人工核对后形成不可变的设备计划版本，并通过事务 outbox 请求下发。
 
-已定义 MedicationPlanCandidate 和 CandidatePlanValidator，并实现候选语义校验；V1 已有 plan_version，处方、计划任务、核对持久化和发布用例尚未实现。
+已定义候选 DTO 与语义校验；新增 ManagementPlans 管理端方案、不可变修订、计划任务和事务 outbox 发布源码。正式处方来源/审批流、设备分发及回执入账仍未完成；本轮未执行验证。
 
 已有依据：[V1__foundation.sql](../../../../../../resources/db/migration/V1__foundation.sql)
 
@@ -37,3 +37,8 @@ RX-R05：文本提取候选允许明确的未知字段，必须保留原文证�
 ## 设备绑定纪元内的计划版本（RX-R-DEVICE-VERSION）
 
 每个 `(deviceId, bindingEpoch)` 的计划快照版本从 1 开始严格递增，新建、变更、暂停、恢复和取消共用序列；切换 planId 不重置。不同绑定纪元独立编号。计划 ID、任务 ID、批次 ID 使用 UUID；版本号分配和计划快照、outbox 在同一事务中提交。重复命令 ID 同内容须幂等，应用后才能确认 APPLIED。
+
+
+## 2026-12-03 管理端适配
+
+RX-M01（CONST-03/04/05/06/09/10）：多药品计划采用服务端 UUID、十进制字符串、每日时点、起止日期、IANA 时区及人工核对声明。保存、启停与发布均逐次验证 plan.manage；不可变修订保留 actor/source。发布汇总所有启用方案为单一设备快照，防止 REPLACE 覆盖其他方案；同仓不同药品的重叠日期拒绝发布。设备版本按绑定纪元递增，版本、任务、outbox 同事务。

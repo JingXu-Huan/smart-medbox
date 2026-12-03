@@ -28,3 +28,8 @@ permitAll 只表示 HTTP 请求可到达拒绝式 Controller。未来 Broker 来
 2. 由应用层核验设备凭据、当前绑定、纪元和撤销状态。
 3. ACL 根据协议只允许设备自身主题和指定发布/订阅方向，拒绝通配符和其他设备。
 4. 明确回调失败/超时的拒绝行为，再开放经过测试的允许分支。
+
+
+## 本轮源码责任
+
+新增 DeviceManagementController 仅映射 GET/POST 患者提醒偏好，调用 device.external.DeviceManagement；DeviceManagementErrorAdvice 返回稳定错误码/traceId 与 no-store，不改变已有配对 Controller。

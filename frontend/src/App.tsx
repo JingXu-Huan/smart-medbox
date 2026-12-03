@@ -1,20 +1,48 @@
-import { useState } from "react";
-import { useSharedDemo } from "./device/useSharedDemo";
+import { useCallback, useState } from "react";
+import { useDeviceRuntime } from "./device/useDeviceRuntime";
 import { MedboxScene } from "./components/MedboxScene";
 import { SlotFillPanel } from "./components/SlotFillPanel";
+import { DeviceCommPanel } from "./components/DeviceCommPanel";
 import {
   describeSlot,
   formatWeight,
+  getUnreadGuardianMessages,
   medicineCatalog,
+  type FeedbackCue,
 } from "./device/model";
 
 export function App() {
-  const [state, dispatch] = useSharedDemo();
   const [view, setView] = useState<"model" | "concept">("model");
   const [soundOn, setSoundOn] = useState(true);
   const [fillOpen, setFillOpen] = useState(false);
+  const [commOpen, setCommOpen] = useState(false);
+  const [audioSignal, setAudioSignal] = useState<{
+    id: number;
+    cues: readonly FeedbackCue[];
+  } | null>(null);
+
+  const handleAudioCues = useCallback((cues: readonly FeedbackCue[]) => {
+    setAudioSignal({ id: Date.now() + Math.random(), cues });
+  }, []);
+
+  const runtime = useDeviceRuntime({
+    soundEnabled: soundOn,
+    refillPanelOpen: fillOpen,
+    onAudioCues: handleAudioCues,
+  });
+
+  const { state, dispatch, wsSnapshot } = runtime;
   const holdingInfo =
     state.holding !== null ? medicineCatalog[state.holding] : null;
+  const unreadMessages = getUnreadGuardianMessages(state);
+  const latestUnread = unreadMessages[0] ?? null;
+  const wsStatusLabel =
+    wsSnapshot.status === "connected"
+      ? "WS 在线"
+      : wsSnapshot.status === "connecting" || wsSnapshot.status === "reconnecting"
+        ? "WS 连接中"
+        : "本地演示";
+
   return (
     <div className="app">
       <main id="main">
@@ -31,19 +59,62 @@ export function App() {
               onClick={() => {
                 setView("concept");
                 setFillOpen(false);
+                setCommOpen(false);
               }}
             >
               外观参考
             </button>
           </div>
           {view === "model" && (
-            <button
-              className="sound-toggle"
-              aria-pressed={soundOn}
-              onClick={() => setSoundOn((on) => !on)}
+            <div className="top-controls" role="group" aria-label="设备控制与通信">
+              <button
+                className="comm-toggle"
+                aria-pressed={commOpen}
+                onClick={() => setCommOpen((open) => !open)}
+              >
+                <span
+                  className={`comm-dot comm-dot-${wsSnapshot.status}`}
+                  aria-hidden="true"
+                />
+                <span>{wsStatusLabel} · 通信</span>
+                {wsSnapshot.pendingCount > 0 && (
+                  <span className="comm-pill" title="待服务端入账事件数">
+                    {wsSnapshot.pendingCount}
+                  </span>
+                )}
+              </button>
+              <button
+                className="sound-toggle"
+                aria-pressed={soundOn}
+                onClick={() => setSoundOn((on) => !on)}
+              >
+                {soundOn ? "提示音 · 开" : "提示音 · 关"}
+              </button>
+            </div>
+          )}
+          {view === "model" && latestUnread && (
+            <div
+              className={`guardian-banner ${latestUnread.priority === "URGENT" ? "is-urgent" : ""}`}
+              role="status"
+              aria-live="polite"
             >
-              {soundOn ? "提示音 · 开" : "提示音 · 关"}
-            </button>
+              <div className="guardian-banner-copy">
+                <strong>
+                  {latestUnread.priority === "URGENT" ? "紧急留言 · " : "监护人留言 · "}
+                  {latestUnread.senderName}
+                </strong>
+                <p>{latestUnread.textContent ?? "收到一条语音留言"}</p>
+              </div>
+              <button
+                type="button"
+                className="guardian-banner-ack"
+                onClick={() =>
+                  runtime.markMessageRead(latestUnread.guardianMessageId)
+                }
+              >
+                知道了
+              </button>
+            </div>
           )}
           {view === "model" ? (
             <>
@@ -52,12 +123,36 @@ export function App() {
                 onAction={dispatch}
                 onScreenClick={() => setFillOpen((open) => !open)}
                 soundOn={soundOn}
+                audioSignal={audioSignal}
               />
               {fillOpen && (
                 <SlotFillPanel
                   state={state}
                   onAction={dispatch}
                   onClose={() => setFillOpen(false)}
+                />
+              )}
+              {commOpen && (
+                <DeviceCommPanel
+                  state={state}
+                  wsSnapshot={wsSnapshot}
+                  onClose={() => setCommOpen(false)}
+                  onConnect={runtime.connectWs}
+                  onDisconnect={runtime.disconnectWs}
+                  onSendFullTelemetry={runtime.sendFullTelemetry}
+                  onSendDeviceStatus={runtime.sendDeviceStatus}
+                  onSendPlanProgress={runtime.sendPlanProgress}
+                  onSimulatePlanSync={runtime.simulatePlanSync}
+                  onSimulateReminder={() => runtime.simulateReminder()}
+                  onSimulateGuardianMessage={runtime.simulateGuardianMessage}
+                  onTriggerMissedDose={() => runtime.triggerMissedDoseNow()}
+                  onToggleLocalPaused={(paused) =>
+                    dispatch({ type: "setLocalPaused", paused })
+                  }
+                  onToggleFault={runtime.toggleFault}
+                  onMarkMessageRead={runtime.markMessageRead}
+                  onAckNextPending={runtime.ackNextPendingLocally}
+                  onClearLogs={runtime.clearLogs}
                 />
               )}
             </>
@@ -74,11 +169,13 @@ export function App() {
             {view === "model"
               ? holdingInfo
                 ? `已拾取 ${holdingInfo.name}（${formatWeight(holdingInfo.weightGrams)}）· 点击已打开的药仓放入 · 再点托盘或按 Esc 取消`
-                : "点击仓盖开合 · 点击屏幕配药 · 点击右侧托盘拾取放入 · 拖动旋转"
+                : state.activeReminder
+                  ? `用药提醒：请取出 ${state.activeReminder.slot} 号仓计划药量后，按盒端「✓ 确认」键完成上报`
+                  : "点击仓盖开合 · 点击屏幕配药 · 点击右侧托盘拾取放入 · 拖动旋转"
               : "按提供的原始效果图展示"}
           </p>
           <p className="sr-only" id="scene-keyboard">
-            键盘：1至6选择药仓，空格开合当前仓，上下方向键切换仓位，Q/W/E拾取托盘药物，P放入当前打开仓，Backspace取出一粒，Enter确认，Escape取消拾取或返回。
+            键盘：1至6选择药仓，空格开合当前仓，上下方向键切换仓位，Q/W/E/R/T/Y拾取托盘药物，P放入当前打开仓，Backspace取出一粒，Enter确认，Escape取消拾取或返回。
           </p>
           <p className="sr-only" role="status">
             {describeSlot(state)}。{state.notice}

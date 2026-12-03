@@ -47,3 +47,10 @@ IDN-R05 至 IDN-R08 追溯 CONST-04、CONST-06、CONST-07、CONST-10。
 [需求](requirements.md) · [模块设计](design.md) · [约束](constraints.md) · [任务](tasks.md) · [验收](acceptance.md)
 
 需求定义可观察结果；实现接口、模型和事务由 design.md 维护。需求变化时同步 tasks.md 和 acceptance.md。
+
+## RBAC 与对象范围（IDN-R14、IDN-R15）
+
+- IDN-R14：同一管理端按服务端角色和权限使用。默认 USER 的功能权限是 MANAGER 子集；没有角色或权限默认拒绝，不从 URL、客户端字段或本地演示状态推导授权。角色与患者/监护身份是不同维度，一个账号可同时是本人和其他人的监护人。
+- IDN-R15：角色只决定可执行的动作；对象访问还须检查当前本人或 ACTIVE 监护关系以及目标设备当前归属。MANAGER 不天然拥有跨患者访问权。角色撤销和关系撤销后续请求重新校验；权限调整、分配和撤销须经可信服务端用例及操作日志，不能由用户自授。
+
+关联 SYS-R11/12、CONST-04、CONST-07、CONST-10。迁移提供结构和权限目录，不代表授权服务、角色管理接口或完整鉴权已实现。

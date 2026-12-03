@@ -1,6 +1,6 @@
 # 数据模型
 
-PostgreSQL 是业务事实来源。V1 建立基础表，V2 移除物理外键，V3 补齐账号与登录基础结构，V4 移除历史空日志表；本轮未执行迁移。注册、登录、监护同意、计划发布和业务入账仍待实现。
+PostgreSQL 是业务事实来源。V1 建立基础表，V2 移除物理外键，V3 补齐账号与登录基础结构，V4 移除历史空日志表；V5 增加角色权限及设备绑定历史，V6 调整 WebSocket 发件箱结构，V7 增加设备授权会话和配对码摘要；相关迁移源码尚未执行。账号密码登录及会话已有源码，尚未验证；注册、监护同意、RBAC 鉴权、计划发布和业务入账仍待实现。
 
 ## 关联与演进
 
@@ -17,6 +17,8 @@ PostgreSQL 是业务事实来源。V1 建立基础表，V2 移除物理外键，
 | identity | user_password_credential | 每账号至多一份密码编码、失败计数与临时锁定时间 |
 | identity | auth_session | 随机会话令牌摘要、过期、撤销及账号认证版本快照 |
 | identity | guardianship | patientId、guardianId、PENDING/ACTIVE/REVOKED；禁止自我代办，同一组合最多一条 ACTIVE |
+| identity | app_role、app_permission、role_permission、user_role_assignment | V5 功能角色、权限目录、映射与分配历史；不自动授权账号 |
+| device | device_binding | V5 的设备/用药人绑定历史及当前绑定唯一约束 |
 | device | device | 稳定设备 ID、当前绑定对象、bindingEpoch、已应用版本 |
 | device | message_outbox | 设备消息待投递队列；发布计划时与版本同事务入队 |
 | prescription | plan_version | 每设备/纪元/版本唯一，含 IANA 时区、有效区间和 JSON 快照；应用保证已发布快照不可变 |
@@ -47,7 +49,7 @@ erDiagram
 | last_login_at | timestamptz nullable | 最近一次成功登录；不是失败尝试时间 |
 | archived_at | timestamptz nullable | 仅 ARCHIVED 时必须存在，且不早于创建时间 |
 
-不添加互斥的 PATIENT/GUARDIAN 角色列。同一用户可以管理本人，也可以在有效授权下管理另一位用药人。平台管理角色如有需求再独立设计，不能通过客户端角色直接授予对象访问权。
+不添加互斥的 PATIENT/GUARDIAN 角色列。同一用户可以管理本人，也可以在有效授权下管理另一位用药人。角色是功能授权的独立维度，不是患者或监护身份；不能通过客户端角色直接授予对象访问权。
 
 ### user_login_identifier：可扩展登录标识
 
@@ -106,7 +108,6 @@ V4 在事务内锁定旧 audit_log，空表才移除，相关 V3 日志索引随
 | --- | --- | --- |
 | identity / 监护同意记录 | guardianshipId、requestedBy、consentedBy、同意证据引用、请求/同意/撤销时间、版本 | 同意机制先定案；业务记录保留操作者/来源，操作日志在提交后输出；撤销与鉴权需有并发边界 |
 | identity / 一次性验证凭证 | userId、登录标识引用、凭证摘要、用途、到期/消费时间 | 用于验证/找回的有效性与防重放，属于业务安全状态；渠道与流程定案后建表。认证失败日志写入独立日志目录，不建认证事件日志表 |
-| device / device_binding | deviceId、patientId、bindingEpoch、boundBy、boundAt、unboundAt | UNIQUE(deviceId, bindingEpoch)，每设备最多一个未结束绑定；换绑同事务关闭旧绑定、递增纪元、撤销旧凭据并更新当前指针；首版每人一台的并发规则随绑定用例落实 |
 | device / device_credential | deviceId、bindingEpoch、凭据摘要、签发/到期/撤销时间 | 不复用用户登录会话；旧纪元凭据不能获得当前权限，历史凭据不决定迟到事件的业务归属 |
 | device / device_connection、plan_delivery | deviceId、connectionId、observedAt、在线快照；commandId、versionId、投递/回执/应用状态 | 保存连接观测与 APPLIED 证据；PUBACK 与设备应用分开；重连对账与凭据协议实现前定案 |
 | prescription / prescription | patientId、createdBy、来源类型、受控原文引用、录入时间 | 原文与候选、人工核对结果分开；不把原文全文放入日志 |
@@ -134,3 +135,18 @@ V4 在事务内锁定旧 audit_log，空表才移除，相关 V3 日志索引随
 MedicationPlanCandidate 与校验结果 DTO 仍为内存候选。原文证据及待核对字段见 [候选结构](medication-plan-extraction.md)；候选不等同 plan_version 的已核对快照，也不能直接生成设备任务。
 
 验证依据：[后端 DB-AC01 至 DB-AC05、LOG-AC01 至 LOG-AC03](../backend/acceptance.md) · [身份 IDN-R04 至 IDN-R08](../backend/src/main/java/io/github/jingxuhuan/medbox/identity/requirements.md)。迁移与测试源码均须实际运行后才能记为通过。
+
+## V5：RBAC 与设备绑定历史（迁移源码，未执行）
+
+- `app_role` 和 `app_permission` 以稳定代码为主键；`role_permission` 保存角色与权限的逻辑关联和联合主键。预置 USER、MANAGER 及可审查的最小默认权限集；USER 默认权限是 MANAGER 的子集。
+- `user_role_assignment` 保存用户、角色、授权操作者、授予与撤销时间；部分唯一索引限制同一用户和角色最多一条未撤销记录，撤销后可再次分配并保留历史。迁移不授予任何账号角色，不创建默认管理员、密码或设备凭据。
+- `device_binding` 保存 deviceId、patientId、bindingEpoch、boundBy、boundAt、unboundAt；设备/纪元唯一，部分唯一索引保证每台设备和每位用药人最多一个未结束绑定。旧 device 不改动、不回填历史；旧指针须由后续可信对账流程处理。
+- 所有关联是 ID 逻辑关联，数据库不自动检查跨表存在性或角色子集、不保证设备当前指针一致；应用层处理授权、状态、并发、撤销、账号归档和换绑原子性。具体字段和权限集合见 [管理端与设备设计](management-device-design.md) 与 V5。设备数据的类型与接口由独立设计确定，本次不预设。
+
+## V6：WebSocket 发件箱（迁移源码，未执行）
+
+虚拟设备新消息只走 WebSocket；`message_outbox` 新增 `message_type`，新行填写消息类型并保持 `topic` 为空，旧 MQTT 行保留 topic 且消息类型为空；不引入 MQTT/WS 双协议配置。`PLAN_COMMAND` / `REMIND_COMMAND` 要求 `expires_at`，其他类型可为空；新行类型须与 JSON 信封 type 一致。WS 工作器只处理消息类型非空的行；历史待发消息不自动投递或转换，需后续明确对账。`published_at` 不代表设备已应用，业务确认与重试实现仍待开发。
+
+## V7：设备授权会话与配对码（迁移源码，未执行）
+
+`device_auth_session` 保存独立的设备授权会话、设备及绑定纪元、开通操作者、撤销信息；每设备最多一条未撤销会话，和用户登录 `auth_session` 分离。`device_pairing_code` 保存一次性配对码摘要、设备/绑定纪元、签发人、五分钟内的有效期、消费时间及对应授权会话 ID；不存 JWT 或配对码原文。签发、单次消费、替换/撤销会话及绑定一致性均须应用层事务保证，V7 不自动配对或发放令牌。计划版本继续使用 V1 的 `(device_id, binding_epoch, version)` 唯一约束，不改历史迁移。

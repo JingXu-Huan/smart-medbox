@@ -8,7 +8,7 @@ web
 
 ## Stack
 
-用户确定：React、Three.js、Java + Spring Boot、EMQX、MQTT 5.0、PostgreSQL、外部模型 API、Docker Compose。
+用户确定：React、Three.js、Java + Spring Boot WebSocket、PostgreSQL、外部模型 API、Docker Compose。
 
 ## Users
 
@@ -24,7 +24,7 @@ web
 
 ## Capabilities and Constraints
 
-首版范围 FE-01 至 FE-07；六个 MQTT 主题已限定，其他主题后续设计。模型只抽取候选字段，发布必须经人工核对。称重、自评、留言、预取和实体样机为扩展。
+首版范围 FE-01 至 FE-07，并纳入模拟称重、监护人留言与未确认异常；虚拟设备目标协议为 WebSocket。模型只抽取候选字段，发布必须经人工核对。自评、预取和实体样机为扩展。
 
 ## Brand Commitments
 

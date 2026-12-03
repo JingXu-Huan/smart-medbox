@@ -19,6 +19,7 @@ import {
   type DemoAction,
   type DemoState,
   type DeviceKey,
+  type FeedbackCue,
   type MedicineKind,
   type SlotId,
 } from "../device/model";
@@ -40,6 +41,9 @@ function keyboardAction(
     q: "tablet",
     w: "capsule",
     e: "oval",
+    r: "softgel",
+    t: "triangle",
+    y: "pinkTablet",
   };
   if (trayKeys[lower]) return { type: "pick", medicine: trayKeys[lower] };
   if (lower === "p" && state.holding !== null)
@@ -81,11 +85,13 @@ export function MedboxScene({
   onAction,
   onScreenClick,
   soundOn = true,
+  audioSignal = null,
 }: {
   state: DemoState;
   onAction: (action: DemoAction) => void;
   onScreenClick?: () => void;
   soundOn?: boolean;
+  audioSignal?: { id: number; cues: readonly FeedbackCue[] } | null;
 }) {
   const mount = useRef<HTMLDivElement>(null);
   const audio = useRef<MedboxAudio | null>(null);
@@ -121,6 +127,11 @@ export function MedboxScene({
     if (audio.current) audio.current.enabled = soundOn;
   }, [soundOn]);
   useEffect(() => {
+    if (audioSignal && audioSignal.cues.length > 0) {
+      audio.current?.play(audioSignal.cues);
+    }
+  }, [audioSignal]);
+  useEffect(() => {
     const host = mount.current!;
     let renderer: THREE.WebGLRenderer;
     try {
@@ -148,14 +159,14 @@ export function MedboxScene({
     );
     canvas.setAttribute(
       "aria-keyshortcuts",
-      "1 2 3 4 5 6 Space ArrowUp ArrowDown Enter Escape q w e p Backspace",
+      "1 2 3 4 5 6 Space ArrowUp ArrowDown Enter Escape q w e r t y p Backspace",
     );
     host.appendChild(canvas);
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100);
-    camera.position.set(4.8, 15.2, 18.6);
+    camera.position.set(5.4, 15.8, 19.6);
     const controls = new OrbitControls(camera, canvas);
-    controls.target.set(0.95, 1.25, 0);
+    controls.target.set(1.8, 1.25, 0);
     controls.enablePan = false;
     controls.maxPolarAngle = Math.PI * 0.46;
     controls.update();
@@ -175,7 +186,7 @@ export function MedboxScene({
     sun.shadow.bias = -0.0002;
     Object.assign(sun.shadow.camera, {
       left: -9,
-      right: 11,
+      right: 13,
       top: 9,
       bottom: -9,
     });
@@ -348,11 +359,22 @@ export function MedboxScene({
         lastScreenState = s;
         lastMinute = minute;
       }
+      const remindPulse = reduced.matches
+        ? 1
+        : 0.72 + 0.48 * Math.sin(now * 0.006);
       slotIds.forEach((slot, i) => {
         const active = s.selected === slot;
-        slotGlows[i].band.color.setHex(active ? 0xfff3dc : 0xd3c2a9);
-        slotGlows[i].band.emissiveIntensity = active ? 1.65 : 0;
-        slotGlows[i].halo.visible = active;
+        const reminding = s.activeReminder?.slot === slot;
+        const lit = active || reminding;
+        slotGlows[i].band.color.setHex(
+          reminding ? 0xffdfa8 : active ? 0xfff3dc : 0xd3c2a9,
+        );
+        slotGlows[i].band.emissiveIntensity = reminding
+          ? 2.2 * remindPulse
+          : active
+            ? 1.65
+            : 0;
+        slotGlows[i].halo.visible = lit;
         const target = s.slots[slot].open ? -1.75 : 0;
         pivots[i].rotation.x = reduced.matches
           ? target

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import {
   formatWeight,
+  getUnreadGuardianMessages,
   medicineCatalog,
   medicineKinds,
   slotIds,
@@ -303,7 +304,19 @@ const PILL_HALF_HEIGHT: Record<MedicineKind, number> = {
   tablet: 0.065,
   capsule: 0.11,
   oval: 0.08,
+  softgel: 0.115,
+  triangle: 0.072,
+  pinkTablet: 0.075,
 };
+
+function trayPosition(index: number): { x: number; z: number } {
+  const col = Math.floor(index / 3);
+  const row = index % 3;
+  return {
+    x: 6.15 + col * 2.43,
+    z: (row - 1) * 1.98,
+  };
+}
 
 export function createMedboxModel() {
   const root = new THREE.Group();
@@ -405,15 +418,40 @@ export function createMedboxModel() {
     roughness: 0.36,
     clearcoat: 0.35,
   });
+  const softgelMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0xd99b2c,
+    roughness: 0.16,
+    metalness: 0,
+    clearcoat: 0.9,
+    clearcoatRoughness: 0.14,
+    transparent: true,
+    opacity: 0.88,
+  });
+  const triangleMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0x6f8fa6,
+    roughness: 0.46,
+    clearcoat: 0.25,
+  });
+  const pinkTabletMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0xd98c84,
+    roughness: 0.28,
+    clearcoat: 0.6,
+  });
   const ghostTabletMaterial = tabletMaterial.clone();
   const ghostCapsuleWarm = capsuleWarmMaterial.clone();
   const ghostCapsuleCream = capsuleCreamMaterial.clone();
   const ghostOvalMaterial = ovalMaterial.clone();
+  const ghostSoftgelMaterial = softgelMaterial.clone();
+  const ghostTriangleMaterial = triangleMaterial.clone();
+  const ghostPinkTabletMaterial = pinkTabletMaterial.clone();
   for (const mat of [
     ghostTabletMaterial,
     ghostCapsuleWarm,
     ghostCapsuleCream,
     ghostOvalMaterial,
+    ghostSoftgelMaterial,
+    ghostTriangleMaterial,
+    ghostPinkTabletMaterial,
   ]) {
     mat.transparent = true;
     mat.opacity = 0.55;
@@ -446,6 +484,22 @@ export function createMedboxModel() {
   const ovalGeometry = new THREE.SphereGeometry(0.18, 24, 16);
   ovalGeometry.scale(1.32, 0.45, 0.82);
 
+  const softgelGeometry = new THREE.SphereGeometry(0.16, 24, 18);
+  softgelGeometry.scale(1.48, 0.72, 0.86);
+
+  // Rounded diamond / shield sustained-release tablet for distinct silhouette.
+  const diamondShape = new THREE.Shape();
+  diamondShape.moveTo(0, 0.22);
+  diamondShape.quadraticCurveTo(0.2, 0.08, 0.19, 0);
+  diamondShape.quadraticCurveTo(0.2, -0.08, 0, -0.22);
+  diamondShape.quadraticCurveTo(-0.2, -0.08, -0.19, 0);
+  diamondShape.quadraticCurveTo(-0.2, 0.08, 0, 0.22);
+  const triangleGeometry = extrude(diamondShape, 0.08, 0.032);
+  triangleGeometry.translate(0, -0.04, 0);
+
+  const pinkTabletGeometry = new THREE.SphereGeometry(0.17, 24, 16);
+  pinkTabletGeometry.scale(1.0, 0.44, 1.0);
+
   const createPillObject = (kind: MedicineKind, ghost = false) => {
     const group = new THREE.Group();
     if (kind === "tablet") {
@@ -473,6 +527,27 @@ export function createMedboxModel() {
       inner.rotation.z = Math.PI / 2;
       inner.add(top, bottom);
       group.add(inner);
+    } else if (kind === "softgel") {
+      const mesh = surface(
+        softgelGeometry,
+        ghost ? ghostSoftgelMaterial : softgelMaterial,
+      );
+      if (ghost) mesh.castShadow = mesh.receiveShadow = false;
+      group.add(mesh);
+    } else if (kind === "triangle") {
+      const mesh = surface(
+        triangleGeometry,
+        ghost ? ghostTriangleMaterial : triangleMaterial,
+      );
+      if (ghost) mesh.castShadow = mesh.receiveShadow = false;
+      group.add(mesh);
+    } else if (kind === "pinkTablet") {
+      const mesh = surface(
+        pinkTabletGeometry,
+        ghost ? ghostPinkTabletMaterial : pinkTabletMaterial,
+      );
+      if (ghost) mesh.castShadow = mesh.receiveShadow = false;
+      group.add(mesh);
     } else {
       const mesh = surface(
         ovalGeometry,
@@ -723,15 +798,14 @@ export function createMedboxModel() {
     speaker.add(slotMesh);
   }
   root.add(speaker);
-  // Three medicine tray dishes positioned cleanly to the right of the medbox.
+  // Six medicine tray dishes arranged in a 2×3 rack to the right of the medbox.
   const trayHaloTemplate = createSurfaceHalo(2.26, 1.78, 2.02, 1.55, 0.29);
   const trayBaseGeo = extrude(outline(2.15, 1.68, 0.32), 0.12, 0.03);
   const trayRimGeo = extrude(ring(2.15, 1.68, 0.12, 0.32), 0.13, 0.025);
   const trayBandGeo = extrude(ring(2.08, 1.61, 0.05, 0.29), 0.012, 0.004);
   const trayFloorGeo = extrude(outline(1.89, 1.42, 0.22), 0.03, 0.015);
   const trays = medicineKinds.map((medicine, i) => {
-    const x = 6.15,
-      z = (i - 1) * 1.98;
+    const { x, z } = trayPosition(i);
     const group = new THREE.Group();
     group.position.set(x, 0, z);
     group.userData.action = { type: "pick", medicine } satisfies PickAction;
@@ -791,6 +865,9 @@ export function createMedboxModel() {
     tablet: createPillObject("tablet", true),
     capsule: createPillObject("capsule", true),
     oval: createPillObject("oval", true),
+    softgel: createPillObject("softgel", true),
+    triangle: createPillObject("triangle", true),
+    pinkTablet: createPillObject("pinkTablet", true),
   };
   for (const kind of medicineKinds) {
     previewMeshes[kind].visible = false;
@@ -932,6 +1009,44 @@ function drawMedicineIcon(
     ctx.moveTo(-30, 0);
     ctx.lineTo(30, 0);
     ctx.stroke();
+  } else if (kind === "softgel") {
+    ctx.rotate(-Math.PI / 5);
+    ctx.fillStyle = "#d99b2c";
+    ctx.strokeStyle = "#9c6712";
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 56, 36, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "rgba(255, 248, 224, 0.55)";
+    ctx.beginPath();
+    ctx.ellipse(-14, -12, 20, 8, -0.15, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (kind === "triangle") {
+    ctx.fillStyle = "#6f8fa6";
+    ctx.strokeStyle = "#486478";
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(0, -52);
+    ctx.quadraticCurveTo(50, -10, 48, 0);
+    ctx.quadraticCurveTo(50, 10, 0, 52);
+    ctx.quadraticCurveTo(-50, 10, -48, 0);
+    ctx.quadraticCurveTo(-50, -10, 0, -52);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (kind === "pinkTablet") {
+    ctx.fillStyle = "#d98c84";
+    ctx.strokeStyle = "#a65c55";
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(0, 0, 44, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "rgba(255, 245, 242, 0.45)";
+    ctx.beginPath();
+    ctx.arc(-13, -13, 12, 0, Math.PI * 2);
+    ctx.fill();
   } else {
     ctx.strokeStyle = onDark
       ? "rgba(255, 250, 240, 0.6)"
@@ -1022,19 +1137,64 @@ export function drawDeviceScreen(
   ctx.textAlign = "center";
   ctx.fillStyle = "rgba(255, 244, 226, 0.85)";
   ctx.font = `bold 28px ${UI_FONT}`;
-  ctx.fillText("智能药盒", w / 2, barH / 2 + 2);
+  const hasFault =
+    (state.activeFaults?.length ?? 0) > 0 || state.clockTrusted === false;
+  const centerTitle = hasFault
+    ? "智能药盒 · 设备异常"
+    : state.localPaused
+      ? "智能药盒 · 本地暂停"
+      : state.activeReminder
+        ? `用药提醒 · ${state.activeReminder.slot}号仓`
+        : "智能药盒";
+  ctx.fillText(centerTitle, w / 2, barH / 2 + 2);
 
-  const synced = state.activePlan?.source === "backend";
+  const unreadMessages = getUnreadGuardianMessages(state);
+  const wsStatus = state.connectionStatus ?? "disconnected";
+  const isConnected = wsStatus === "connected";
+  const isConnecting =
+    wsStatus === "connecting" || wsStatus === "reconnecting";
+  const syncText = isConnected
+    ? "WS 在线"
+    : isConnecting
+      ? "WS 重连中"
+      : state.activePlan?.source === "backend"
+        ? "离线缓存"
+        : "本地演示";
+  const batteryText = `${state.batteryPercent ?? 92}%`;
+
+  let statusRightX = w - pad - 8;
   ctx.textAlign = "right";
-  ctx.font = `28px ${UI_FONT}`;
-  const syncText = synced ? "已同步" : "本地演示";
-  ctx.fillStyle = "rgba(255, 244, 226, 0.85)";
-  ctx.fillText(syncText, w - pad - 8, barH / 2 + 2);
+  ctx.font = `26px ${UI_FONT}`;
+  ctx.fillStyle = "rgba(255, 244, 226, 0.78)";
+  ctx.fillText(batteryText, statusRightX, barH / 2 + 2);
+  statusRightX -= ctx.measureText(batteryText).width + 24;
+
+  ctx.font = `26px ${UI_FONT}`;
+  ctx.fillStyle = "rgba(255, 244, 226, 0.9)";
+  ctx.fillText(syncText, statusRightX, barH / 2 + 2);
   const syncW = ctx.measureText(syncText).width;
-  ctx.fillStyle = synced ? "#8fd19e" : "#f0b46a";
+  ctx.fillStyle = hasFault
+    ? "#ef8d73"
+    : isConnected
+      ? "#8fd19e"
+      : "#f0b46a";
   ctx.beginPath();
-  ctx.arc(w - pad - 8 - syncW - 18, barH / 2 + 1, 8, 0, Math.PI * 2);
+  ctx.arc(statusRightX - syncW - 16, barH / 2 + 1, 8, 0, Math.PI * 2);
   ctx.fill();
+  statusRightX -= syncW + 44;
+
+  if (unreadMessages.length > 0) {
+    const msgBadge = `留言 ${unreadMessages.length}`;
+    ctx.font = `bold 24px ${UI_FONT}`;
+    const bw = ctx.measureText(msgBadge).width + 26;
+    ctx.fillStyle = "#d97b38";
+    ctx.beginPath();
+    ctx.roundRect(statusRightX - bw, barH / 2 - 18, bw, 36, 18);
+    ctx.fill();
+    ctx.fillStyle = p.paper;
+    ctx.textAlign = "center";
+    ctx.fillText(msgBadge, statusRightX - bw / 2, barH / 2 + 1);
+  }
 
   // ── Body ────────────────────────────────────────────────────
   const bodyTop = barH + 18,
@@ -1050,8 +1210,14 @@ export function drawDeviceScreen(
     const y = bodyTop + i * rowH;
     const cy = y + rowH / 2;
     const active = id === state.selected;
+    const reminding = state.activeReminder?.slot === id;
     if (active) {
-      ctx.fillStyle = p.accent;
+      ctx.fillStyle = reminding ? p.amber : p.accent;
+      ctx.beginPath();
+      ctx.roundRect(menuX, y + 3, menuW, rowH - 6, 14);
+      ctx.fill();
+    } else if (reminding) {
+      ctx.fillStyle = "rgba(182, 90, 42, 0.16)";
       ctx.beginPath();
       ctx.roundRect(menuX, y + 3, menuW, rowH - 6, 14);
       ctx.fill();
@@ -1062,7 +1228,7 @@ export function drawDeviceScreen(
     ctx.textBaseline = "middle";
     ctx.textAlign = "center";
     ctx.font = `bold 30px ${NUM_FONT}`;
-    ctx.fillStyle = active ? p.paper : p.ink;
+    ctx.fillStyle = active ? p.paper : reminding ? p.amber : p.ink;
     ctx.fillText(String(id), menuX + 34, cy + 1);
     drawMedicineIcon(ctx, slot.medicine, menuX + 88, cy, 17, active);
     ctx.textAlign = "left";
@@ -1077,8 +1243,11 @@ export function drawDeviceScreen(
     ctx.fillStyle = active ? "rgba(255, 250, 240, 0.85)" : p.muted;
     ctx.fillText(`${slot.pills.length}粒`, menuX + menuW - 52, cy + 1);
     const status = slotStatus(slot);
-    ctx.fillStyle =
-      slot.open || slot.confirmed
+    ctx.fillStyle = reminding
+      ? active
+        ? p.paper
+        : p.amber
+      : slot.open || slot.confirmed
         ? active
           ? p.paper
           : status.color
@@ -1094,15 +1263,19 @@ export function drawDeviceScreen(
   const cardX = menuX + menuW + 20,
     cardW = 760;
   ctx.fillStyle = p.card;
-  ctx.strokeStyle = p.faint;
-  ctx.lineWidth = 2;
+  ctx.strokeStyle =
+    state.activeReminder?.slot === state.selected ? p.amber : p.faint;
+  ctx.lineWidth = state.activeReminder?.slot === state.selected ? 3 : 2;
   ctx.beginPath();
   ctx.roundRect(cardX, bodyTop, cardW, bodyH, 24);
   ctx.fill();
   ctx.stroke();
 
   const slot = state.slots[state.selected];
-  const status = slotStatus(slot);
+  const isRemindingSelected = state.activeReminder?.slot === state.selected;
+  const status = isRemindingSelected
+    ? { label: "用药提醒", color: p.amber }
+    : slotStatus(slot);
   const info = slot.medicine ? medicineCatalog[slot.medicine] : null;
 
   ctx.textBaseline = "middle";
@@ -1112,7 +1285,7 @@ export function drawDeviceScreen(
     `${state.selected}号仓`,
     cardX + 28,
     chipY,
-    p.accent,
+    isRemindingSelected ? p.amber : p.accent,
     p.paper,
   );
   chip(
@@ -1120,7 +1293,9 @@ export function drawDeviceScreen(
     status.label,
     cardX + 28 + slotChipW + 12,
     chipY,
-    slot.open || slot.confirmed ? `${status.color}22` : p.faint,
+    isRemindingSelected || slot.open || slot.confirmed
+      ? `${status.color}22`
+      : p.faint,
     status.color,
   );
 
@@ -1136,21 +1311,22 @@ export function drawDeviceScreen(
   ctx.textAlign = "center";
   ctx.fillText(cfgText, cardX + cardW - 28 - cfgW / 2, chipY + 1);
 
-  drawMedicineIcon(ctx, slot.medicine, cardX + 92, bodyTop + 156, 50);
+  drawMedicineIcon(ctx, slot.medicine, cardX + 92, bodyTop + 150, 48);
   ctx.textAlign = "left";
   ctx.fillStyle = info ? p.ink : p.muted;
-  ctx.font = `bold 56px ${UI_FONT}`;
-  ctx.fillText(info ? info.name : "未装药", cardX + 172, bodyTop + 138, 540);
-  ctx.fillStyle = p.muted;
-  ctx.font = `28px ${UI_FONT}`;
-  ctx.fillText(
-    info
-      ? `单粒 ${formatWeight(info.weightGrams)} · 每仓最多 6 粒`
-      : "点击屏幕或从右侧托盘取药放入",
-    cardX + 174,
-    bodyTop + 188,
-    540,
-  );
+  ctx.font = `bold 54px ${UI_FONT}`;
+  ctx.fillText(info ? info.name : "未装药", cardX + 172, bodyTop + 132, 540);
+  ctx.fillStyle = isRemindingSelected ? p.amber : p.muted;
+  ctx.font = `${isRemindingSelected ? "bold " : ""}26px ${UI_FONT}`;
+  const latestUnread = unreadMessages[0];
+  const subline = isRemindingSelected
+    ? "请取出计划剂量后，按盒端「确认」键完成服药"
+    : latestUnread
+      ? `留言(${latestUnread.senderName})：${latestUnread.textContent ?? "语音留言"}`
+      : info
+        ? `单粒 ${formatWeight(info.weightGrams)} · 每仓最多 6 粒`
+        : "点击屏幕或从右侧托盘取药放入";
+  ctx.fillText(subline, cardX + 174, bodyTop + 184, 540);
 
   // Stat cells: count / weight.
   const statTop = bodyTop + 228,
@@ -1220,30 +1396,60 @@ export function drawDeviceScreen(
     const taskRowH = (bodyBottom - listTop) / maxRows;
     const overflow = plan.tasks.length > maxRows;
     const shown = plan.tasks.slice(0, overflow ? maxRows - 1 : maxRows);
+    const taskStateView = (taskState?: string) => {
+      switch (taskState) {
+        case "REMINDING":
+          return { text: "提醒中", color: p.amber };
+        case "TAKEN":
+        case "TAKEN_LATE":
+          return { text: "✓ 已服", color: p.accent };
+        case "PARTIAL":
+          return { text: "待复核", color: p.amber };
+        case "MISSED":
+          return { text: "漏药", color: "#a84c2b" };
+        case "SKIPPED":
+          return { text: "已跳过", color: p.muted };
+        default:
+          return { text: "", color: p.muted };
+      }
+    };
     shown.forEach((task, i) => {
       const y = listTop + i * taskRowH;
       const cy = y + taskRowH / 2;
       const mine = task.slot === state.selected;
-      ctx.fillStyle = mine ? "rgba(33, 72, 59, 0.1)" : "rgba(255, 250, 240, 0.55)";
+      const isRemindingTask = state.activeReminder?.taskId === task.taskId;
+      ctx.fillStyle = isRemindingTask
+        ? "rgba(182, 90, 42, 0.16)"
+        : mine
+          ? "rgba(33, 72, 59, 0.1)"
+          : "rgba(255, 250, 240, 0.55)";
       ctx.beginPath();
       ctx.roundRect(planX, y + 4, planW, taskRowH - 8, 14);
       ctx.fill();
-      if (mine) {
-        ctx.fillStyle = p.accent;
+      if (mine || isRemindingTask) {
+        ctx.fillStyle = isRemindingTask ? p.amber : p.accent;
         ctx.beginPath();
         ctx.roundRect(planX, y + 4, 8, taskRowH - 8, [14, 0, 0, 14]);
         ctx.fill();
       }
       ctx.textAlign = "left";
-      ctx.fillStyle = mine ? p.accent : p.ink;
-      ctx.font = `bold 34px ${NUM_FONT}`;
-      ctx.fillText(task.timeLabel, planX + 26, cy + 1);
-      ctx.font = `28px ${UI_FONT}`;
+      ctx.fillStyle = isRemindingTask ? p.amber : mine ? p.accent : p.ink;
+      ctx.font = `bold 32px ${NUM_FONT}`;
+      ctx.fillText(task.timeLabel, planX + 24, cy + 1);
+      ctx.font = `26px ${UI_FONT}`;
       ctx.fillStyle = p.ink;
-      ctx.fillText(`${task.slot}号仓`, planX + 150, cy + 1);
-      ctx.textAlign = "right";
-      ctx.fillStyle = p.muted;
-      ctx.fillText(`×${task.quantity}${task.unit}`, planX + planW - 22, cy + 1);
+      ctx.fillText(
+        `${task.slot}仓 ×${task.quantity}${task.unit}`,
+        planX + 132,
+        cy + 1,
+      );
+      const badge = taskStateView(task.state);
+      if (badge.text) {
+        ctx.textAlign = "right";
+        ctx.font = `bold 24px ${UI_FONT}`;
+        ctx.fillStyle = badge.color;
+        ctx.fillText(badge.text, planX + planW - 20, cy + 1);
+      }
     });
     if (overflow) {
       ctx.textAlign = "center";
@@ -1262,7 +1468,11 @@ export function drawDeviceScreen(
   ctx.fillStyle = p.faint;
   ctx.fillRect(pad, footTop, w - pad * 2, 2);
   const footY = (footTop + h) / 2 + 2;
-  const warn = state.notice.startsWith("请先");
+  const warn =
+    state.notice.startsWith("请先") ||
+    state.notice.startsWith("疑似漏药") ||
+    state.notice.includes("拒绝") ||
+    state.notice.includes("故障");
   ctx.textAlign = "left";
   ctx.fillStyle = warn ? p.amber : p.ink;
   ctx.font = `${warn ? "bold " : ""}28px ${UI_FONT}`;
@@ -1329,9 +1539,10 @@ export function createContactShadow() {
     toneMapped: false,
   });
   for (let i = 0; i < medicineKinds.length; i++) {
+    const { x, z } = trayPosition(i);
     const shadow = new THREE.Mesh(trayShadowGeo, trayShadowMat);
     shadow.rotation.x = -Math.PI / 2;
-    shadow.position.set(6.15, 0.005, (i - 1) * 1.98);
+    shadow.position.set(x, 0.005, z);
     group.add(shadow);
   }
   return group;

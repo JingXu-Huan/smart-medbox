@@ -15,7 +15,7 @@
 
 - 绑定、历史归属及凭据撤销同事务提交；操作日志在提交后输出；DeviceCommandQueue 必须加入发布方同一事务。Broker IO 在提交后执行；发布与更新 published_at 之间允许重试，靠稳定 ID 去重。
 - 回调当前始终 deny；凭据与 ACL 完成前不能开放 allow。
-- MQTT 只保留六主题；凭据与 ACL 尚未实现，回调必须默认拒绝。
+- 虚拟设备目标通信为 WebSocket v1；旧 MQTT 回调保持默认拒绝，设备凭据与 WebSocket 授权未实现前不得放行。
 
 ## 变更与完成条件
 
@@ -24,3 +24,8 @@
 - 代码落地后才勾选实现任务；测试只有实际执行后才能记录为通过。
 
 [开发任务](tasks.md) · [验收场景](acceptance.md)
+
+## 绑定历史约束
+
+- device_binding 与 device 当前指针的存在性、一致性及身份授权由应用事务维护，不使用外键或猜测旧数据。
+- 不把浏览器本地状态或 BroadcastChannel 视为服务端业务数据来源；设备数据以 WebSocket v1 和后续协议澄清为准。

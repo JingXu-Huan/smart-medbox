@@ -1,6 +1,6 @@
 # 后端开发约束
 
-同时遵守仓库根 AGENTS.md、docs/backend.md、docs/protocol/mqtt-v0.1.md。
+同时遵守仓库根 AGENTS.md、docs/backend.md、docs/protocol/websocket-v1.md；原 MQTT 协议为历史设计。
 
 - 后端 SDD 入口为 backend/README.md。开发前先读适用 AGENTS.md、仓库根 constitution.md、全局与祖先 constraints.md，再读所属模块 requirements.md、目标包 design.md、模块 tasks.md 和 acceptance.md。
 - 行为变更先更新需求和验收，再同步设计、约束与任务后实现。业务模块维护 requirements.md、design.md、constraints.md、tasks.md、acceptance.md；子包维护局部 design.md、constraints.md，任务与验收集中到模块文档并按包追溯。未执行的验证不得标记通过。

@@ -86,3 +86,7 @@
 - [ ] RX-T06：接入正式处方来源、人工核对和候选持久化；本轮不写入 plan_version。
 
 实现源码已落地，CandidatePlanPolicyTest 已补充但未执行。
+
+## 设备纪元计划版本
+
+- [ ] RX-T-DEVICE-VERSION：按设备+绑定纪元加锁分配递增版本，连接发布事务与 outbox；设备端持久化高水位并幂等处理重复命令。关联 RX-R-DEVICE-VERSION 和 RX-AC-DEVICE-VERSION01–03。

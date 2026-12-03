@@ -101,6 +101,17 @@ export class MedboxAudio {
         this.burst(at, 0.01, 2100, "bandpass", 0.28, 1.8);
         this.tone(at + 0.008, 0.07, 500, 740, "sine", 0.16);
         return 0.07;
+      case "remind":
+        // 温和的三连音用药提醒提示音。
+        this.tone(at, 0.14, 784, 784, "sine", 0.2);
+        this.tone(at + 0.16, 0.14, 987.77, 987.77, "sine", 0.2);
+        this.tone(at + 0.32, 0.24, 1174.66, 1174.66, "sine", 0.22);
+        return 0.56;
+      case "message":
+        // 柔和双音提示，表示收到监护人留言。
+        this.tone(at, 0.12, 659.25, 659.25, "triangle", 0.16);
+        this.tone(at + 0.13, 0.2, 880, 880, "triangle", 0.18);
+        return 0.34;
     }
   }
 

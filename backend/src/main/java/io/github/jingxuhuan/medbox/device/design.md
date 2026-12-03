@@ -36,7 +36,7 @@
 
 - 现有 device：id、patient_id、binding_epoch、applied_plan_version、created_at。
 - 现有 message_outbox：稳定 id、device_id、topic、payload、expires_at、attempts、next_attempt_at、published_at。
-- 历史绑定、凭据、应用拒绝原因、连接代次/observedAt、outbox 领取与终止策略尚无完整结构，需新增迁移。
+- V5 已提供历史绑定迁移源码；凭据、应用拒绝原因、连接代次/observedAt、outbox 领取与终止策略仍无完整结构。
 
 - 回调当前始终 deny；凭据与 ACL 完成前不能开放 allow。
 - 过期命令不发布；失败重试不能改变 ID、版本或内容。
@@ -53,3 +53,23 @@
 [后端 SDD 导航与工作流](../../../../../../../../README.md) · [后端边界](../../../../../../../../../docs/backend.md) · [数据模型](../../../../../../../../../docs/data-model.md) · [六主题协议](../../../../../../../../../docs/protocol/mqtt-v0.1.md) · [验收基线](../../../../../../../../../docs/acceptance.md)
 
 变更行为时先更新对应规格编号、契约和验收场景，再修改实现；新增表使用后续 Flyway 迁移。测试结果只在实际执行后记录。
+
+## 当前归属与绑定历史（DEV-R05/06）
+
+V5 的 device_binding 记录设备 ID、绑定纪元、用药人、操作人和起止时间；设备当前 patient_id/binding_epoch 是当前指针，历史事件应引用发生时的绑定纪元，而非按当前指针重算。换绑/解绑服务必须锁定相关 device 和历史行、检查 actor 功能权限及用药人对象授权，同事务关闭旧绑定、推进纪元、更新当前指针并撤销旧凭据；服务端接口和凭据用例仍未实现。
+
+迁移不由旧 device.patient_id 推导 bound_by/bound_at。旧指针不自动视为具备可信历史；后续可信对账流程完成前拒绝相关绑定业务。虚拟设备数据清单和接口由另一项工作设计，不在此处规定；当前跨标签页原型不能替代服务端数据流。
+
+## WebSocket 发件箱兼容迁移（DEV-R07）
+
+V6 新增 `message_outbox.message_type`，新 WebSocket 消息以非空 `message_type` 和空 `topic` 区分，信封 `payload.type` 必须与该值一致；新出站应用仅使用 WebSocket，不增加传输协议配置或 MQTT 消息入口。仅 `PLAN_COMMAND`、`REMIND_COMMAND` 强制 `expires_at`，其他类型可为空。设备合法性、消息身份、过期及权限仍由应用层验证。
+
+历史行保留 `topic` 且 `message_type` 为空，不猜测消息类型、不转换、不删除；新 WebSocket 工作器必须过滤 `message_type IS NOT NULL`，旧行的处理由后续受控对账决定。`published_at` 只表达传输发送状态，不是设备应用或业务确认；发送与计划应用确认应分别设计，重连按协议对账。新增索引仅覆盖未发布 WebSocket 消息。V6 不实现 WS 工作器、设备认证或 PLAN_ACK 处理。
+
+## 设备可靠上报与认证（DEV-R08）
+
+设备 JWT 三天有效并定时续期；签发、续期和握手均核查设备与当前绑定，提供服务端撤销依据，换绑/禁用后立即拒绝。浏览器采用 WSS 认证首帧及连接内续期，具体契约见后文；不将令牌写入 URL、日志或源码。业务上行使用 IndexedDB 原子持久化、可靠队列和稳定消息 ID，服务端提交后 ACK；不同消息处理模型由业务模块自行约束。计划的 APPLIED 只能在验证、持久化及调度切换完成后产生，服务端处理回执后才标记已应用。上述均为设计目标，现有原型尚未完成。
+
+## 已选择的设备 JWT 方案（DEV-R09）
+
+虚拟设备通过 WSS 首帧 AUTH 进行设备 JWT 校验，而不是把 token 放进 URL；未认证连接不允许业务数据。设备 JWT 72 小时有效，由可撤销设备授权会话约束；提前 24 小时经连接内 AUTH_RENEW 更新，新 token 本地保存后通过 AUTH_UPDATE 更新连接认证到期时间。管理用户经授权发放一次性五分钟配对码以开通或恢复设备授权。配对与授权会话只存身份引用、时间和摘要，不存原始 JWT/配对码。撤销和换绑必须阻断续期、消息及连接；并发续期和回复丢失按 [设备鉴权设计](../../../../../../../../../docs/device-authentication-design.md) 处理。尚未实现。

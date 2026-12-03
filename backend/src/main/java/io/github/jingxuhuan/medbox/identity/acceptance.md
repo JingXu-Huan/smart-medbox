@@ -102,3 +102,10 @@ SC-4；V3 及 DatabaseSmokeTest 已有源码，本轮未执行迁移或测试。
 - 测试源码：PasswordLoginStrategyTest 覆盖规范化、失败锁定/到期、非 ACTIVE、缺少账号及密码字节上限；AccountAuthenticationServiceTest 覆盖新策略复用、失败提交、存储回滚、重复注册和非法令牌；SessionAuthenticationFilterTest 覆盖可信 principal、cookie/query/重复头拒绝及数据库失败脱敏。
 - AccountAuthenticationIntegrationTest 使用真实 PostgreSQL 和 HTTP/安全链，覆盖摘要持久化、失败提交、并发失败不丢计数、锁定/到期、单会话撤销、当前版本/状态/过期失效及伪造字段拒绝。按现有 CI 的 DB_PASSWORD 环境条件启用，不使用本地演示账户；未覆盖并发改密/禁用命令（尚未实现）。
 - 实际：未执行格式化、构建、测试、数据库迁移或联调。依据 AGENTS.md / CONST-09，本轮未请求推送/PR，执行验证留到该阶段；不能将上述场景标为通过。
+
+## RBAC 验收目标（未执行）
+
+- IDN-AC-RBAC01：USER 的默认权限均在 MANAGER 默认权限集合中；未分配角色的账号不可借迁移自动获得业务权限。
+- IDN-AC-RBAC02：有功能权限但非本人、无 ACTIVE 监护关系、或设备不属于请求对象时均拒绝；MANAGER 同样不能跨对象读取。
+- IDN-AC-RBAC03：撤销角色或监护关系后新请求被拒绝；客户端伪造角色/患者标志和单纯隐藏按钮均不能绕过服务端鉴权。
+- IDN-AC-RBAC04：分配重复角色、权限代码重复及无效撤销时间受数据库约束；逻辑引用存在性与并发撤销由未来应用服务校验。迁移及业务测试尚未执行。

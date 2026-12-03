@@ -4,7 +4,7 @@ import * as THREE from "three";
 export const medboxFramePoints = [
   { xs: [-4.5, 4.5], ys: [0, 2], zs: [-3.2, 3.25] },
   { xs: [-4.1, 4.1], ys: [2, 4.05], zs: [-3.1, 1.2] },
-  { xs: [4.95, 7.35], ys: [0, 0.7], zs: [-2.95, 2.95] },
+  { xs: [4.95, 9.85], ys: [0, 0.7], zs: [-2.95, 2.95] },
 ].flatMap(({ xs, ys, zs }) =>
   xs.flatMap((x) =>
     ys.flatMap((y) => zs.map((z) => new THREE.Vector3(x, y, z))),

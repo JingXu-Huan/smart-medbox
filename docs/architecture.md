@@ -5,9 +5,8 @@
 ```mermaid
 flowchart LR
   web["React 管理端"] <-->|"HTTPS API"| api["Spring Boot 业务 API"]
-  box["React + Three.js 虚拟六仓"] <-->|"MQTT over WSS"| broker["EMQX / MQTT 5.0"]
-  future["后续实体设备"] <-.->|"MQTT over TLS"| broker
-  broker <-->|"MQTT 5.0"| adapter["Spring Boot 设备消息适配"]
+  box["React + Three.js 虚拟六仓"] <-->|"WebSocket / WSS"| adapter["Spring Boot WebSocket 设备消息适配"]
+  future["后续实体设备：接入方式待定"]
   subgraph app["Spring Boot 模块化单体"]
     api --> auth["身份认证 / 监护授权 / 审计"]
     auth --> rx["处方核对 / 计划版本"]
@@ -28,7 +27,7 @@ flowchart LR
   biz --> notify["通知适配接口"]
 ```
 
-Figma 可编辑架构：[FigJam](https://www.figma.com/board/UcXspU7KekkDWIW26lapD1)。
+历史架构参考（尚未同步新协议）：[FigJam](https://www.figma.com/board/UcXspU7KekkDWIW26lapD1)。
 
 ## 模块职责
 
@@ -45,6 +44,10 @@ Figma 可编辑架构：[FigJam](https://www.figma.com/board/UcXspU7KekkDWIW26la
 
 ## 核心链路
 
-原文上传 → 候选字段 → 人工核对 → 版本发布 → outbox → EMQX → 设备校验与应用 → event/ack → 到点本地提醒 → 设备事件或人工确认 → inbox → 任务、库存、告警和报表投影。
+原文上传 → 候选字段 → 人工核对 → 版本发布 → outbox → WebSocket → 设备校验与应用 → PLAN_ACK → 到点本地提醒 → 设备事件或人工确认 → inbox → 任务、库存、告警和报表投影。
 
-版本下发与业务闭环是后续实现目标。当前代码仅实现工程入口、只读项目说明及本地模型交互。新增主题、完整鉴权、事件业务回执通道均需后续设计和验证。
+版本下发与业务闭环是后续实现目标。当前代码仅实现工程入口、只读项目说明及本地模型交互。完整鉴权、事件业务回执与持久化闭环仍待实现和验证。
+
+## 两类前端与数据来源（目标）
+
+虚拟设备端与管理端是独立入口；普通用户与管理者共用管理端，由后端授权结果决定可见和可执行操作。虚拟设备计划及业务数据由后端提供；当前允许固定模拟药品目录。消息以 WebSocket v1 为设计基线，细节差异与数据库影响见 [评估](websocket-database-assessment.md)。既有本地演示及标签页同步不是服务端连接。访问控制采用 RBAC 功能权限与用药人/监护关系、设备绑定的交集，详细边界见 [管理端与设备设计](management-device-design.md)。

@@ -33,3 +33,7 @@ RX-R05：文本提取候选允许明确的未知字段，必须保留原文证�
 [需求](requirements.md) · [模块设计](design.md) · [约束](constraints.md) · [任务](tasks.md) · [验收](acceptance.md)
 
 需求定义可观察结果；实现接口、模型和事务由 design.md 维护。需求变化时同步 tasks.md 和 acceptance.md。
+
+## 设备绑定纪元内的计划版本（RX-R-DEVICE-VERSION）
+
+每个 `(deviceId, bindingEpoch)` 的计划快照版本从 1 开始严格递增，新建、变更、暂停、恢复和取消共用序列；切换 planId 不重置。不同绑定纪元独立编号。计划 ID、任务 ID、批次 ID 使用 UUID；版本号分配和计划快照、outbox 在同一事务中提交。重复命令 ID 同内容须幂等，应用后才能确认 APPLIED。

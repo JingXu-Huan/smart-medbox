@@ -142,6 +142,24 @@ class DevicePairingIntegrationTest {
             .body(JSON);
     assertNull(beforeBind.get("binding"));
 
+    // A legacy device pointer without binding history is not an unbound device.
+    jdbc.update(
+        "insert into device (id, patient_id, binding_epoch) values (?, ?, 1)",
+        deviceId,
+        patientId);
+    var inconsistent =
+        assertThrows(
+            RestClientResponseException.class,
+            () ->
+                client()
+                    .get()
+                    .uri("/api/v1/device-bindings/current?patientId=" + patientId)
+                    .header("Authorization", "Bearer " + userToken)
+                    .retrieve()
+                    .toBodilessEntity());
+    assertEquals(409, inconsistent.getStatusCode().value());
+    jdbc.update("delete from device where id = ?", deviceId);
+
     String fencedKey = UUID.randomUUID().toString();
     var unknownConf =
         client()
@@ -225,6 +243,34 @@ class DevicePairingIntegrationTest {
             .body(JSON);
     assertEquals("SUCCEEDED", confStatus.get("status"));
     assertNotNull(confStatus.get("binding"));
+
+    // Reproduce a successful V8 confirmation with no corresponding V9 row.
+    jdbc.update(
+        "delete from device_binding_confirmation where actor_id = ? and idempotency_key = ?",
+        managerId,
+        idemKey);
+    var legacyStatus =
+        client()
+            .get()
+            .uri("/api/v1/device-bindings/confirmations/" + idemKey + "?patientId=" + patientId)
+            .header("Authorization", "Bearer " + userToken)
+            .retrieve()
+            .body(JSON);
+    assertEquals("SUCCEEDED", legacyStatus.get("status"));
+    assertEquals(confirmed.get("bindingId"), ((Map<?, ?>) legacyStatus.get("binding")).get("bindingId"));
+    assertEquals(confirmed.get("deviceId"), ((Map<?, ?>) legacyStatus.get("binding")).get("deviceId"));
+    var legacyCancel =
+        client()
+            .post()
+            .uri("/api/v1/device-bindings/confirmations/" + idemKey + "/cancel")
+            .header("Authorization", "Bearer " + userToken)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(Map.of("patientId", patientId.toString()))
+            .retrieve()
+            .body(JSON);
+    assertEquals("SUCCEEDED", legacyCancel.get("status"));
+    assertEquals(confirmed.get("bindingId"), ((Map<?, ?>) legacyCancel.get("binding")).get("bindingId"));
+    assertEquals(confirmed.get("deviceId"), ((Map<?, ?>) legacyCancel.get("binding")).get("deviceId"));
 
     var currentAfterBind =
         client()

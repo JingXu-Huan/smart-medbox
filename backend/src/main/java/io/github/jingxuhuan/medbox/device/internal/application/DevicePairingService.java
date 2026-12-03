@@ -367,12 +367,20 @@ public class DevicePairingService {
 
     return transactions.execute(status -> {
       Optional<DeviceBindingRecord> activeBinding = store.findActiveBindingByPatient(patientId);
+      List<DeviceRecord> devices = store.findDevicesByPatient(patientId);
       if (activeBinding.isEmpty()) {
+        if (!devices.isEmpty()) {
+          throw new DevicePairingException(Code.BINDING_HISTORY_INCONSISTENT);
+        }
         return new CurrentBindingEnvelope(null);
       }
       DeviceBindingRecord binding = activeBinding.get();
-      Optional<DeviceRecord> device = store.findDevice(binding.deviceId());
-      guardHistoryConsistency(device, activeBinding);
+      if (devices.size() != 1
+          || !devices.getFirst().id().equals(binding.deviceId())
+          || devices.getFirst().bindingEpoch() != binding.bindingEpoch()
+          || !patientId.equals(devices.getFirst().patientId())) {
+        throw new DevicePairingException(Code.BINDING_HISTORY_INCONSISTENT);
+      }
       DeviceConnectionStatus connectionStatus =
           connectionRegistry.connectionStatus(binding.deviceId(), binding.bindingEpoch());
       return new CurrentBindingEnvelope(
@@ -396,13 +404,17 @@ public class DevicePairingService {
     return transactions.execute(status -> {
       Optional<BindingConfirmationRecord> found =
           store.findConfirmation(actor.actorId(), normalizedKey);
+      Optional<PairingSessionRecord> legacy =
+          legacyConfirmation(actor.actorId(), patientId, normalizedKey);
       if (found.isEmpty()) {
-        return ConfirmationStatusView.ofStatus(ConfirmationStatus.UNKNOWN);
+        return legacy.map(DevicePairingService::legacyConfirmationView)
+            .orElseGet(() -> ConfirmationStatusView.ofStatus(ConfirmationStatus.UNKNOWN));
       }
       BindingConfirmationRecord record = found.get();
       if (!patientId.equals(record.patientId())) {
         throw new DevicePairingException(Code.IDEMPOTENCY_CONFLICT);
       }
+      legacy.ifPresent(session -> ensureLegacyResultConsistent(session, record));
       return toConfirmationStatusView(record);
     });
   }
@@ -419,6 +431,13 @@ public class DevicePairingService {
     ConfirmationStatusView result =
         transactions.execute(status -> {
           requireBindPermission(actor.actorId(), patientId);
+          Optional<PairingSessionRecord> legacy =
+              legacyConfirmation(actor.actorId(), patientId, normalizedKey);
+          if (legacy.isPresent()) {
+            store.findConfirmation(actor.actorId(), normalizedKey)
+                .ifPresent(record -> ensureLegacyResultConsistent(legacy.get(), record));
+            return legacyConfirmationView(legacy.get());
+          }
           if (store.tryInsertCancelledConfirmation(
               UUID.randomUUID(), actor.actorId(), normalizedKey, patientId, now)) {
             return ConfirmationStatusView.ofStatus(ConfirmationStatus.CANCELLED);
@@ -985,6 +1004,46 @@ public class DevicePairingService {
       case REJECTED, CANCELLED, PENDING, UNKNOWN ->
           ConfirmationStatusView.ofStatus(record.status());
     };
+  }
+
+  private Optional<PairingSessionRecord> legacyConfirmation(
+      UUID actorId, UUID patientId, String idempotencyKey) {
+    Optional<PairingSessionRecord> found =
+        store.findPairingSessionByIdempotencyKey(actorId, idempotencyKey);
+    if (found.isEmpty()) return Optional.empty();
+    PairingSessionRecord session = found.get();
+    if (!patientId.equals(session.targetPatientId())) {
+      throw new DevicePairingException(Code.IDEMPOTENCY_CONFLICT);
+    }
+    if ((session.status() != PairingSessionStatus.CONFIRMED
+            && session.status() != PairingSessionStatus.CLAIMED)
+        || session.confirmedBindingId() == null
+        || session.confirmedEpoch() == null
+        || session.confirmedAt() == null) {
+      throw new DevicePairingException(Code.BINDING_HISTORY_INCONSISTENT);
+    }
+    return found;
+  }
+
+  private static ConfirmationStatusView legacyConfirmationView(PairingSessionRecord session) {
+    return ConfirmationStatusView.succeeded(
+        new ConfirmedBindingView(
+            session.confirmedBindingId(),
+            session.deviceId(),
+            session.confirmedEpoch(),
+            session.confirmedAt()));
+  }
+
+  private static void ensureLegacyResultConsistent(
+      PairingSessionRecord legacy, BindingConfirmationRecord current) {
+    if (current.status() != ConfirmationStatus.SUCCEEDED
+        || !legacy.targetPatientId().equals(current.patientId())
+        || !legacy.confirmedBindingId().equals(current.bindingId())
+        || !legacy.deviceId().equals(current.deviceId())
+        || !legacy.confirmedEpoch().equals(current.bindingEpoch())
+        || !legacy.confirmedAt().equals(current.boundAt())) {
+      throw new DevicePairingException(Code.BINDING_HISTORY_INCONSISTENT);
+    }
   }
 
   private PairingSessionRecord findSessionForInput(ParsedPairingInput input, boolean lock) {

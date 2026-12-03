@@ -8,7 +8,7 @@
 
 ## 规格与现状
 
-已实现 DeviceProtocolQuery、六主题构造器和始终拒绝的 MQTT HTTP 回调；绑定、凭据、消息客户端与下发用例尚未实现。
+已有设备配对、绑定、凭据及 WebSocket 握手源码；计划下发、业务入账和可靠消息链路尚未完整实现或验证。历史 MQTT 回调默认拒绝。
 
 本层实现持久化、协议和外部服务适配，业务依据见[模块 SDD](../../design.md)。
 
@@ -32,7 +32,6 @@
 
 HTTP 错误使用稳定错误码和 traceId，不输出堆栈；当前统一错误处理尚未实现。日志不含完整处方、令牌、密钥或真实患者内容。
 
-
 ## 管理端适配设计（DEV-M01）
 
 本包按模块新增规格实现对应公开 DTO、用例或适配器；公开边界、输入/输出和失败语义见仓库 docs/management-backend-api.md；尚未运行验证。
@@ -41,3 +40,7 @@ HTTP 错误使用稳定错误码和 traceId，不输出堆栈；当前统一错�
 ## 本轮源码责任
 
 JdbcDeviceManagementStore 只访问 device_reminder_preference 与设备拥有的 message_outbox；WebSocket 信封以稳定 commandId 原样入队，本轮不启动分发器。
+
+## DEV-R10 的设备指针查询
+
+`MyBatisDevicePairingStore` 按患者 ID 查询最多两条设备当前指针，返回给应用层判断无绑定、一致绑定或重复/不一致历史；不跨模块读取身份私有表。确认记录复用 V8 配对会话与 V9 幂等表，不回填旧绑定。真实 PostgreSQL 执行尚未验证。

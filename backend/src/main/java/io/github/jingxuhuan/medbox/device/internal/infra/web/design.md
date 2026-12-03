@@ -29,7 +29,10 @@ permitAll 只表示 HTTP 请求可到达拒绝式 Controller。未来 Broker 来
 3. ACL 根据协议只允许设备自身主题和指定发布/订阅方向，拒绝通配符和其他设备。
 4. 明确回调失败/超时的拒绝行为，再开放经过测试的允许分支。
 
-
 ## 本轮源码责任
 
 新增 DeviceManagementController 仅映射 GET/POST 患者提醒偏好，调用 device.external.DeviceManagement；DeviceManagementErrorAdvice 返回稳定错误码/traceId 与 no-store，不改变已有配对 Controller。
+
+## 管理端绑定结果（DEV-R10）
+
+当前绑定、确认状态及确认取消的 HTTP 路由委托设备应用服务处理，使用用户 Bearer 安全链和 `Cache-Control: no-store`。应用层对目标患者逐次授权并检查指针、历史和幂等事实；`BINDING_HISTORY_INCONSISTENT` 映射为 409，不把异常转为无绑定或取消成功。实际 API、迁移及并发联调尚未执行。

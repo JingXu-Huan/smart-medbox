@@ -29,6 +29,7 @@ import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -399,6 +400,72 @@ class DevicePairingServiceTest {
         svc.cancelConfirmation(actor, patientA, "inflight-key").status());
   }
 
+  @Test
+  void currentBindingRejectsInconsistentDevicePointersAndHistory() {
+    var svc = service();
+    UUID actorId = UUID.randomUUID();
+    UUID patientId = UUID.randomUUID();
+    var actor = new AuthenticatedActor(actorId, UUID.randomUUID(), "Manager");
+
+    assertNull(svc.getCurrentBinding(actor, patientId).binding());
+    store.insertDevice("vbox-history", DeviceKind.VIRTUAL, "MB6-V1", 6, "9A4F2C1E", now);
+    store.updateDeviceBindingPointer(
+        "vbox-history", patientId, 1, false, DeviceKind.VIRTUAL, "MB6-V1", "9A4F2C1E");
+    assertEquals(Code.BINDING_HISTORY_INCONSISTENT,
+        assertThrows(DevicePairingException.class, () -> svc.getCurrentBinding(actor, patientId)).code());
+
+    UUID bindingId = UUID.randomUUID();
+    store.insertBinding(bindingId, "vbox-history", 1, patientId, actorId, now);
+    assertEquals(bindingId, svc.getCurrentBinding(actor, patientId).binding().bindingId());
+
+    store.insertDevice("vbox-duplicate", DeviceKind.VIRTUAL, "MB6-V1", 6, "9A4F2C1E", now);
+    store.updateDeviceBindingPointer(
+        "vbox-duplicate", patientId, 1, false, DeviceKind.VIRTUAL, "MB6-V1", "9A4F2C1E");
+    assertEquals(Code.BINDING_HISTORY_INCONSISTENT,
+        assertThrows(DevicePairingException.class, () -> svc.getCurrentBinding(actor, patientId)).code());
+    store.devices.remove("vbox-duplicate");
+
+    store.updateDeviceBindingPointer(
+        "vbox-history", patientId, 2, false, DeviceKind.VIRTUAL, "MB6-V1", "9A4F2C1E");
+    assertEquals(Code.BINDING_HISTORY_INCONSISTENT,
+        assertThrows(DevicePairingException.class, () -> svc.getCurrentBinding(actor, patientId)).code());
+
+    store.updateDeviceBindingPointer(
+        "vbox-history", UUID.randomUUID(), 1, false, DeviceKind.VIRTUAL, "MB6-V1", "9A4F2C1E");
+    assertEquals(Code.BINDING_HISTORY_INCONSISTENT,
+        assertThrows(DevicePairingException.class, () -> svc.getCurrentBinding(actor, patientId)).code());
+
+    store.devices.remove("vbox-history");
+    assertEquals(Code.BINDING_HISTORY_INCONSISTENT,
+        assertThrows(DevicePairingException.class, () -> svc.getCurrentBinding(actor, patientId)).code());
+  }
+
+  @Test
+  void v8ConfirmedBindingIsRecoveredBeforeV9Cancellation() {
+    var svc = service();
+    UUID actorId = UUID.randomUUID();
+    UUID patientId = UUID.randomUUID();
+    var actor = new AuthenticatedActor(actorId, UUID.randomUUID(), "Manager");
+    var pairing = svc.createSession("vbox-legacy", "VIRTUAL", "MB6-V1", 6, "127.0.0.1");
+    var confirmed = svc.confirmBinding(actor, "legacy-key", patientId, pairing.qrPayload(), false);
+
+    // Simulate a V8 confirmation that predates the V9 idempotency table.
+    store.confirmations.clear();
+    assertEquals(confirmed, svc.getConfirmationStatus(actor, patientId, "legacy-key").binding());
+    assertEquals(confirmed, svc.cancelConfirmation(actor, patientId, "legacy-key").binding());
+    assertTrue(store.confirmations.isEmpty());
+    svc.claimDeviceToken(pairing.pairingId(), pairing.claimToken());
+    assertEquals(confirmed, svc.getConfirmationStatus(actor, patientId, "legacy-key").binding());
+    assertEquals(Code.IDEMPOTENCY_CONFLICT,
+        assertThrows(DevicePairingException.class,
+            () -> svc.getConfirmationStatus(actor, UUID.randomUUID(), "legacy-key")).code());
+
+    store.tryInsertCancelledConfirmation(UUID.randomUUID(), actorId, "legacy-key", patientId, now);
+    assertEquals(Code.BINDING_HISTORY_INCONSISTENT,
+        assertThrows(DevicePairingException.class,
+            () -> svc.cancelConfirmation(actor, patientId, "legacy-key")).code());
+  }
+
   private static final class InMemoryPairingStore implements DevicePairingStore {
     final Map<String, DeviceRecord> devices = new HashMap<>();
     final Map<UUID, DeviceBindingRecord> bindings = new HashMap<>();
@@ -443,6 +510,14 @@ class DevicePairingServiceTest {
     @Override
     public Optional<DeviceRecord> findDevice(String deviceId) {
       return Optional.ofNullable(devices.get(deviceId));
+    }
+
+    @Override
+    public List<DeviceRecord> findDevicesByPatient(UUID patientId) {
+      return devices.values().stream()
+          .filter(device -> patientId.equals(device.patientId()))
+          .limit(2)
+          .toList();
     }
 
     @Override

@@ -8,12 +8,16 @@ import io.github.jingxuhuan.medbox.device.internal.domain.DeviceRecords.DeviceRe
 import io.github.jingxuhuan.medbox.device.internal.domain.DeviceRecords.PairingSessionRecord;
 import io.github.jingxuhuan.medbox.device.internal.domain.DeviceRecords.WsTicketRecord;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 /** Repository port participating in caller transactions for device pairing and binding. */
 public interface DevicePairingStore {
   Optional<DeviceRecord> findDevice(String deviceId);
+
+  /** At most two current pointers, sufficient to detect ambiguous historical data. */
+  List<DeviceRecord> findDevicesByPatient(UUID patientId);
 
   Optional<DeviceRecord> lockDevice(String deviceId);
 

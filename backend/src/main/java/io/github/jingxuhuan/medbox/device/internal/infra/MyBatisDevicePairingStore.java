@@ -25,6 +25,7 @@ import io.github.jingxuhuan.medbox.device.internal.infra.persistence.DevicePo;
 import io.github.jingxuhuan.medbox.device.internal.infra.persistence.DeviceWsTicketMapper;
 import io.github.jingxuhuan.medbox.device.internal.infra.persistence.DeviceWsTicketPo;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.context.annotation.Profile;
@@ -58,6 +59,15 @@ class MyBatisDevicePairingStore implements DevicePairingStore {
   @Override
   public Optional<DeviceRecord> findDevice(String deviceId) {
     return Optional.ofNullable(deviceMapper.selectById(deviceId)).map(MyBatisDevicePairingStore::toDevice);
+  }
+
+  @Override
+  public List<DeviceRecord> findDevicesByPatient(UUID patientId) {
+    return deviceMapper.selectList(
+            new LambdaQueryWrapper<DevicePo>()
+                .eq(DevicePo::getPatientId, patientId)
+                .last("limit 2"))
+        .stream().map(MyBatisDevicePairingStore::toDevice).toList();
   }
 
   @Override

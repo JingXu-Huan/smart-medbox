@@ -1,6 +1,6 @@
 # 虚拟药盒 WebSocket 通信协议 v1.0
 
-状态：设备 JWT 认证/续期和按设备绑定纪元递增的计划版本规则已定稿；其他业务字段及异常处理仍在细化。现有前端为原型，尚未落实本次规则；Spring Boot WebSocket 服务端尚未实现和联调。  
+状态：设备 JWT、一次性票据握手和按设备绑定纪元递增的计划版本规则已定稿；配对与 WebSocket 握手已有源码，业务消息处理、可靠补传及跨端联调尚未完成。  
 通信方式：**虚拟设备端直连 Spring Boot WebSocket**（替换原 EMQX / MQTT 5.0 链路），编码为 JSON UTF-8，时间统一采用 RFC 3339 UTC，排期保留 IANA 时区字符串（如 `Asia/Shanghai`）。
 
 ---
@@ -11,7 +11,7 @@
 - **设备标识约束**：`deviceId` 必须匹配 `^[A-Za-z0-9_-]{1,64}$`，禁止包含个人信息或路径分隔符。
 - **鉴权目标**：设备使用独立 JWT（72 小时有效，HS256）。按已敲定的 [后端交接文档](../handoff-pairing-backend.md) 与 V8 实现，当前服务端支持通过 `POST /api/v1/device/ws-ticket` 以 `Bearer <deviceJwt>` 换取 **30 秒一次性握手票据**，并在浏览器 `WebSocket` 子协议（`Sec-WebSocket-Protocol: medbox.v1, medbox.ticket.<ticket>`）中携带，严禁将 JWT 或票据放入 URL 查询参数或日志；握手消费票据并校验 `device_auth_session` 与当前绑定一致后下发 `SESSION_WELCOME`。JWT 续期走 `POST /api/v1/device/token/refresh`（共用同一 `sid`）；绑定变更、解绑或禁用立即撤销 `device_auth_session` 并强制断开旧连接。详见 [设备鉴权设计](../device-authentication-design.md)。
 - **建连对账时序**：
-  1. WebSocket 握手只建立未认证连接；客户端发送 `AUTH` 首帧并通过认证后，服务端先发送 `AUTH_OK`，再下发 `SESSION_WELCOME`（分配 `connectionId`、当前 `bindingEpoch`、`serverTime` 与 `latestPlanVersion`）。认证前不发送受保护业务数据。
+  1. 客户端先以设备 JWT 换取一次性票据，握手时通过子协议提交；服务端验证并消费票据后建立连接，发送 `SESSION_WELCOME`（分配 `connectionId`、当前 `bindingEpoch`、`serverTime` 与 `latestPlanVersion`）。当前握手不使用 `AUTH` 首帧。
   2. 虚拟设备校对时钟后，立即上报：
      - `DEVICE_STATUS`（在线与运行态快照）
      - `SLOT_TELEMETRY`（`trigger = "INITIAL_SYNC"`，`isFullSnapshot = true`，上报 1–6 号仓当前数量与重量）
@@ -98,20 +98,9 @@
 
 - `PING` / `PONG`：`data = { timestamp: string }`（UTC 时间，服务端可在 `PONG` 返回服务端时间协助检测时钟偏移）。
 
-### 4.4 认证控制帧
+### 4.4 握手与续期
 
-认证控制帧独立于第 3 节的业务信封，不分配 eventSeq、不参与 SERVER_ACK、不记录 token 或完整内容：
-
-| 方向 | 示例结构 | 说明 |
-| --- | --- | --- |
-| 设备 → 服务端 | `{ "type": "AUTH", "token": "<JWT>" }` | 连接后首帧；通过后服务端发送 `AUTH_OK`、`SESSION_WELCOME` |
-| 服务端 → 设备 | `{ "type": "AUTH_OK", "expiresAt": "<UTC>" }` | 认证或更新凭据成功，给出该连接确认使用的 JWT 到期时间 |
-| 设备 → 服务端 | `{ "type": "AUTH_RENEW" }` | 已认证连接在令牌到期前 24 小时内申请续期 |
-| 服务端 → 设备 | `{ "type": "AUTH_RENEWED", "token": "<JWT>", "expiresAt": "<UTC>" }` | 仅通过已认证 WSS 返回新令牌；不代表设备已持久化 |
-| 设备 → 服务端 | `{ "type": "AUTH_UPDATE", "token": "<JWT>" }` | 设备持久化新令牌后提交；成功后回 `AUTH_OK`，不重复发送 `SESSION_WELCOME` |
-| 服务端 → 设备 | `{ "type": "AUTH_ERROR", "code": "<stable-code>" }` | 认证失败时仅返回稳定错误码，随后关闭；不返回 token 或内部异常 |
-
-处理顺序、有效期、限流和失败恢复以 [设备鉴权设计](../device-authentication-design.md)为准。
+设备通过 HTTPS 使用设备 JWT 换取一次性 ws-ticket，再以 WebSocket 子协议提交票据；设备 JWT 通过 HTTPS 接口续期。历史 `AUTH`、`AUTH_OK`、`AUTH_RENEW`、`AUTH_RENEWED`、`AUTH_UPDATE` 和 `AUTH_ERROR` 首帧方案已废弃，不用于当前连接。票据与 JWT 不进入业务信封、日志或业务队列。处理顺序、有效期和失败恢复以 [设备鉴权设计](../device-authentication-design.md)的新流程为准。
 
 ---
 
@@ -341,5 +330,5 @@
 
 - 断线补传同时记录事件产生时的原连接 ID 和服务端真实接收时的连接 ID；设备离线产生事件的原连接 ID 为 null。每设备每绑定纪元的 eventSeq 独立递增；同事件重放保留 messageId、原连接、原发生时间、bindingEpoch 和 eventSeq。序号及消息入队须在同一 IndexedDB 事务中持久化；序号丢失或存储异常时暂停可靠上报并进入对账，不能在同一纪元静默归零。全量/增量状态顺序及异常恢复细节仍需落实。
 - `planVersion` 按设备和绑定纪元递增已定案；需实现并发版本分配、设备持久化水位与幂等回执。批次字段、校准和批次二次确认消息尚未与前后端实现联调。
-- JWT 的首帧认证、连接内续期、授权会话撤销和过期重配对方案已设计，尚未落地；不得仅凭 JWT 三天有效期假定可撤销。
+- JWT、一次性票据握手、HTTPS 续期与授权会话撤销已有源码，但尚无真实数据库及跨端联调证据；不得仅凭 JWT 三天有效期假定可撤销。
 - 当前代码仍有本地原型、同步存储和先发计划回执等待修复；本协议变更是目标，不代表功能已经实现、数据已入账或实际运行通过。

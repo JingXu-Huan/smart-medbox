@@ -4,11 +4,13 @@
 
 [需求](requirements.md) · [模块设计](design.md) · [约束](constraints.md) · [任务](tasks.md) · [验收](acceptance.md)
 
-已实现 DeviceProtocolQuery、六主题构造器和始终拒绝的 MQTT HTTP 回调；绑定、凭据、消息客户端与下发用例尚未实现。
+已有设备配对、绑定、凭据及 WebSocket 握手源码；计划下发、业务入账和可靠消息链路尚未完整实现或验证。历史 MQTT 回调默认拒绝。
 
 按设计依赖推进，未决项只阻塞与它相关的任务。以下是待实施或持续维护的任务；代码已有不等于已完成验证。
 
 ## 模块任务与追溯
+
+- [ ] DEV-T10：完成 DEV-R10 的当前指针与历史交叉校验、V8 成功回执的 V9 查询与取消兼容；负责 application、infra、infra.web；验收 DEV-AC10。应用层、MyBatis 仓储及针对性测试源码已修改；检查、测试及真实 PostgreSQL 并发验证均未执行。
 
 - [ ] DEV-T01：保留当前主题与拒绝式入口，先实现绑定和凭据/ACL。
   - 负责：domain、application、infra.web；规格：DEV-R01、DEV-R02、DEV-R04；验收：DEV-AC02、DEV-AC03。
@@ -121,10 +123,9 @@
 
 ## 已定案的设备授权结构
 
-- [x] DEV-WS-T14：设计设备 JWT 首帧认证、授权配对、提前续期、AUTH_UPDATE 与撤销恢复，关联 DEV-R09；仅设计未实现。
+- [x] DEV-WS-T14：历史首帧认证设计已被设备出码、一次性 ws-ticket 握手和 HTTPS 续期取代；关联 DEV-R09。
 - [x] DEV-WS-T15：追加设备授权会话及单次配对码摘要的 V7 迁移源码；迁移未执行、不自动开通设备。
-- [ ] DEV-WS-T16：按 DEV-AC-WS11–14 实现配对、设备 JWT 验证、首帧认证、续期和撤销；控制帧和凭据不得进入日志或业务 outbox。
-
+- [ ] DEV-WS-T16：按 DEV-AC-WS11–14 验证配对、设备 JWT、一次性票据握手、HTTPS 续期和撤销；已有源码，凭据不得进入日志或业务 outbox，联调未执行。
 
 ## 2026-12-03 管理端适配
 

@@ -23,6 +23,7 @@ PostgreSQL 是业务事实来源。V1 建立基础表，V2 移除物理外键，
 | device | device_pairing_code | V7 历史单向配对码摘要（保留迁移，不用于新扫码流程） |
 | device | device_pairing_session | V8 盒端发起的 180 秒动态二维码配对会话、确认幂等键与有限时可重试领票状态 |
 | device | device_ws_ticket | V8 基于设备 JWT 换取的 30 秒一次性 WebSocket 握手票据摘要 |
+| device | device_binding_confirmation | V9 管理端绑定确认的持久化业务幂等去重状态与取消防重栅栏（非审计日志表） |
 | device | device | 稳定设备 ID、当前绑定对象、bindingEpoch、已应用版本 |
 | device | message_outbox | 设备消息待投递队列；发布计划时与版本同事务入队 |
 | prescription | plan_version | 每设备/纪元/版本唯一，含 IANA 时区、有效区间和 JSON 快照；应用保证已发布快照不可变 |
@@ -188,3 +189,10 @@ V1 的 `(device_id, binding_epoch, version)` 计划版本唯一约束保留；�
 - **`device` 扩展列**：新增可空 `device_kind (VIRTUAL|HARDWARE)`、`device_model`、`device_fingerprint (8位大写Hex)` 以及带默认值的 `slot_count (6)`、`status (ACTIVE|DISABLED)`，兼容 V1 旧行；匿名开码不写入 `device`，由管理端 `confirm` 原子事务建档/校验。
 - **`device_pairing_session`**：保存设备特征、配对挑战/短口令/领取令牌的 SHA-256 摘要（不存明文）、180 秒有效期、状态机（`PENDING|CONFIRMED|CLAIMED|EXPIRED|CANCELLED`）、确认人/目标患者/`confirm_idempotency_key`（配合 `(confirmed_by, confirm_idempotency_key)` 局部唯一索引保证重试幂等）、确认绑定与纪元、`claim_expires_at`（支持有限时窗口内串行重领防丢包）以及逻辑关联 V7 的 `claimed_session_id`。
 - **`device_ws_ticket`**：保存 30 秒一次性 WebSocket 握手票据 SHA-256 摘要、`device_id`、`session_id`（逻辑指向 `device_auth_session.id`）、`binding_epoch`、`expires_at` 与 `consumed_at`，握手时单次原子消费。
+
+## V9：绑定确认持久化幂等与取消防重栅栏（迁移源码，待真实 PostgreSQL 验证）
+
+迁移文件：[V9__device_binding_confirmation_idempotency.sql](../backend/src/main/resources/db/migration/V9__device_binding_confirmation_idempotency.sql)。不改动 V1–V8，不建物理外键（CONST-10），属于业务去重状态而非日志表（ADR-010）：
+
+- **`device_binding_confirmation`**：以 `(actor_id, idempotency_key)` 唯一约束串行化同一操作者的确认提交、结果查询与取消操作；记录 `patient_id`、`request_fingerprint`、`status (PENDING|SUCCEEDED|REJECTED|CANCELLED)` 及提交后的 `binding_id`、`device_id`、`binding_epoch`、`bound_at`。
+- 绑定成功结果与 `device_binding` 同事务提交；预取消先持久化 `CANCELLED` 栅栏以拦截迟到的原 `confirm` 请求；查询不到记录时由应用层返回 `UNKNOWN`，不推断失败。

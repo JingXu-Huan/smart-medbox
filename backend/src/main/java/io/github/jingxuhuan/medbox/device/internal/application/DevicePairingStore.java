@@ -1,6 +1,7 @@
 package io.github.jingxuhuan.medbox.device.internal.application;
 
 import io.github.jingxuhuan.medbox.device.internal.domain.DeviceKind;
+import io.github.jingxuhuan.medbox.device.internal.domain.DeviceRecords.BindingConfirmationRecord;
 import io.github.jingxuhuan.medbox.device.internal.domain.DeviceRecords.DeviceAuthSessionRecord;
 import io.github.jingxuhuan.medbox.device.internal.domain.DeviceRecords.DeviceBindingRecord;
 import io.github.jingxuhuan.medbox.device.internal.domain.DeviceRecords.DeviceRecord;
@@ -117,4 +118,30 @@ public interface DevicePairingStore {
       Instant expiresAt);
 
   Optional<WsTicketRecord> consumeWsTicket(String deviceId, String ticketDigest, Instant now);
+
+  Optional<BindingConfirmationRecord> findConfirmation(UUID actorId, String idempotencyKey);
+
+  boolean tryInsertPendingConfirmation(
+      UUID id,
+      UUID actorId,
+      String idempotencyKey,
+      UUID patientId,
+      String requestFingerprint,
+      Instant now);
+
+  boolean tryInsertCancelledConfirmation(
+      UUID id, UUID actorId, String idempotencyKey, UUID patientId, Instant now);
+
+  Optional<BindingConfirmationRecord> lockConfirmation(UUID actorId, String idempotencyKey);
+
+  Optional<BindingConfirmationRecord> tryLockConfirmationNoWait(
+      UUID actorId, String idempotencyKey);
+
+  void markConfirmationSucceeded(
+      UUID confirmationId,
+      UUID bindingId,
+      String deviceId,
+      long bindingEpoch,
+      Instant boundAt,
+      Instant now);
 }

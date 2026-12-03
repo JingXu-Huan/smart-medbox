@@ -82,4 +82,19 @@ public final class DeviceRecords {
       Instant createdAt,
       Instant expiresAt,
       Instant consumedAt) {}
+
+  public record BindingConfirmationRecord(
+      UUID id,
+      UUID actorId,
+      String idempotencyKey,
+      UUID patientId,
+      String requestFingerprint,
+      ConfirmationStatus status,
+      UUID bindingId,
+      String deviceId,
+      Long bindingEpoch,
+      Instant boundAt,
+      String rejectionCode,
+      Instant createdAt,
+      Instant updatedAt) {}
 }

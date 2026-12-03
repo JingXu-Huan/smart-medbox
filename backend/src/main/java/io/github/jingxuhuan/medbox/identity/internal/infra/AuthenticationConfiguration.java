@@ -10,6 +10,7 @@ import java.time.Clock;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Map;
+import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
@@ -22,6 +23,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Configuration
 @Profile("!local")
+@MapperScan("io.github.jingxuhuan.medbox.identity.internal.infra.persistence")
 class AuthenticationConfiguration {
   @Bean
   Clock authenticationClock() {

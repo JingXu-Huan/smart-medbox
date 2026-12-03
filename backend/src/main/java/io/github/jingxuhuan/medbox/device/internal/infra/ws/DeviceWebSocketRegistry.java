@@ -1,6 +1,7 @@
 package io.github.jingxuhuan.medbox.device.internal.infra.ws;
 
 import io.github.jingxuhuan.medbox.device.internal.application.DeviceConnectionRegistry;
+import io.github.jingxuhuan.medbox.device.internal.domain.DeviceConnectionStatus;
 import java.io.IOException;
 import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
@@ -35,6 +36,19 @@ class DeviceWebSocketRegistry implements DeviceConnectionRegistry {
       LOG.info("Disconnecting device WebSocket: deviceId={} reason={}", deviceId, reason);
       closeQuietly(session, new CloseStatus(4002, reason));
     }
+  }
+
+  @Override
+  public DeviceConnectionStatus connectionStatus(String deviceId, long bindingEpoch) {
+    WebSocketSession session = activeSessions.get(deviceId);
+    if (session == null || !session.isOpen()) {
+      return DeviceConnectionStatus.UNKNOWN;
+    }
+    Object epoch = session.getAttributes().get(DeviceWsHandshakeInterceptor.ATTR_BINDING_EPOCH);
+    if (epoch instanceof Long activeEpoch && activeEpoch == bindingEpoch) {
+      return DeviceConnectionStatus.ONLINE;
+    }
+    return DeviceConnectionStatus.UNKNOWN;
   }
 
   private static void closeQuietly(WebSocketSession session, CloseStatus status) {

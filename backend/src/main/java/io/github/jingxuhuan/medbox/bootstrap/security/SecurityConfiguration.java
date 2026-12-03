@@ -61,9 +61,15 @@ class SecurityConfiguration {
                     .requestMatchers(HttpMethod.GET, "/api/v1/auth/me").authenticated()
                     .requestMatchers(HttpMethod.POST, "/api/v1/auth/logout").authenticated()
                     .requestMatchers(
+                        HttpMethod.GET,
+                        "/api/v1/device-bindings/current",
+                        "/api/v1/device-bindings/confirmations/*")
+                    .authenticated()
+                    .requestMatchers(
                         HttpMethod.POST,
                         "/api/v1/device-bindings/preview",
                         "/api/v1/device-bindings/confirm",
+                        "/api/v1/device-bindings/confirmations/*/cancel",
                         "/api/v1/device-bindings/*/unbind")
                     .authenticated()
                     .anyRequest()

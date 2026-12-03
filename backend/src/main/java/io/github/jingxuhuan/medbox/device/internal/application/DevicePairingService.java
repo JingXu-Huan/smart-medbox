@@ -1,10 +1,14 @@
 package io.github.jingxuhuan.medbox.device.internal.application;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import io.github.jingxuhuan.medbox.device.internal.domain.ConfirmationStatus;
 import io.github.jingxuhuan.medbox.device.internal.domain.ConflictType;
+import io.github.jingxuhuan.medbox.device.internal.domain.DeviceConnectionStatus;
 import io.github.jingxuhuan.medbox.device.internal.domain.DeviceJwtClaims;
 import io.github.jingxuhuan.medbox.device.internal.domain.DeviceKind;
 import io.github.jingxuhuan.medbox.device.internal.domain.DevicePairingException;
 import io.github.jingxuhuan.medbox.device.internal.domain.DevicePairingException.Code;
+import io.github.jingxuhuan.medbox.device.internal.domain.DeviceRecords.BindingConfirmationRecord;
 import io.github.jingxuhuan.medbox.device.internal.domain.DeviceRecords.DeviceAuthSessionRecord;
 import io.github.jingxuhuan.medbox.device.internal.domain.DeviceRecords.DeviceBindingRecord;
 import io.github.jingxuhuan.medbox.device.internal.domain.DeviceRecords.DeviceRecord;
@@ -18,8 +22,8 @@ import io.github.jingxuhuan.medbox.device.internal.domain.PairingSessionStatus;
 import io.github.jingxuhuan.medbox.identity.external.AuthenticatedActor;
 import io.github.jingxuhuan.medbox.identity.external.AuthorizationException;
 import io.github.jingxuhuan.medbox.identity.external.ObjectAuthorization;
-import java.security.MessageDigest;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -33,6 +37,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Profile;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -40,6 +45,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Profile("!local")
 public class DevicePairingService {
   private static final Logger LOG = LoggerFactory.getLogger(DevicePairingService.class);
+  private static final String DEVICE_READ_PERMISSION = "device.read";
   private static final String DEVICE_BIND_PERMISSION = "device.bind";
   private static final Duration PAIRING_TTL = Duration.ofSeconds(180);
   private static final Duration CLAIM_WINDOW_TTL = Duration.ofSeconds(180);
@@ -110,6 +116,27 @@ public class DevicePairingService {
 
   public record ConfirmedBindingView(
       UUID bindingId, String deviceId, long bindingEpoch, Instant boundAt) {}
+
+  public record CurrentBindingView(
+      UUID bindingId,
+      String deviceId,
+      long bindingEpoch,
+      Instant boundAt,
+      DeviceConnectionStatus connectionStatus) {}
+
+  public record CurrentBindingEnvelope(CurrentBindingView binding) {}
+
+  public record ConfirmationStatusView(
+      ConfirmationStatus status,
+      @JsonInclude(JsonInclude.Include.NON_NULL) ConfirmedBindingView binding) {
+    public static ConfirmationStatusView ofStatus(ConfirmationStatus status) {
+      return new ConfirmationStatusView(status, null);
+    }
+
+    public static ConfirmationStatusView succeeded(ConfirmedBindingView binding) {
+      return new ConfirmationStatusView(ConfirmationStatus.SUCCEEDED, binding);
+    }
+  }
 
   public record ClaimedDeviceTokenView(
       String deviceId,
@@ -332,22 +359,115 @@ public class DevicePairingService {
     });
   }
 
+  public CurrentBindingEnvelope getCurrentBinding(AuthenticatedActor actor, UUID patientId) {
+    if (actor == null || patientId == null) {
+      throw new DevicePairingException(Code.INVALID_INPUT);
+    }
+    requirePermission(actor.actorId(), patientId, DEVICE_READ_PERMISSION);
+
+    return transactions.execute(status -> {
+      Optional<DeviceBindingRecord> activeBinding = store.findActiveBindingByPatient(patientId);
+      if (activeBinding.isEmpty()) {
+        return new CurrentBindingEnvelope(null);
+      }
+      DeviceBindingRecord binding = activeBinding.get();
+      Optional<DeviceRecord> device = store.findDevice(binding.deviceId());
+      guardHistoryConsistency(device, activeBinding);
+      DeviceConnectionStatus connectionStatus =
+          connectionRegistry.connectionStatus(binding.deviceId(), binding.bindingEpoch());
+      return new CurrentBindingEnvelope(
+          new CurrentBindingView(
+              binding.id(),
+              binding.deviceId(),
+              binding.bindingEpoch(),
+              binding.boundAt(),
+              connectionStatus == null ? DeviceConnectionStatus.UNKNOWN : connectionStatus));
+    });
+  }
+
+  public ConfirmationStatusView getConfirmationStatus(
+      AuthenticatedActor actor, UUID patientId, String idempotencyKey) {
+    if (actor == null || patientId == null) {
+      throw new DevicePairingException(Code.INVALID_INPUT);
+    }
+    String normalizedKey = normalizeIdempotencyKey(idempotencyKey);
+    requireBindPermission(actor.actorId(), patientId);
+
+    return transactions.execute(status -> {
+      Optional<BindingConfirmationRecord> found =
+          store.findConfirmation(actor.actorId(), normalizedKey);
+      if (found.isEmpty()) {
+        return ConfirmationStatusView.ofStatus(ConfirmationStatus.UNKNOWN);
+      }
+      BindingConfirmationRecord record = found.get();
+      if (!patientId.equals(record.patientId())) {
+        throw new DevicePairingException(Code.IDEMPOTENCY_CONFLICT);
+      }
+      return toConfirmationStatusView(record);
+    });
+  }
+
+  public ConfirmationStatusView cancelConfirmation(
+      AuthenticatedActor actor, UUID patientId, String idempotencyKey) {
+    if (actor == null || patientId == null) {
+      throw new DevicePairingException(Code.INVALID_INPUT);
+    }
+    String normalizedKey = normalizeIdempotencyKey(idempotencyKey);
+    requireBindPermission(actor.actorId(), patientId);
+    Instant now = clock.instant();
+
+    ConfirmationStatusView result =
+        transactions.execute(status -> {
+          requireBindPermission(actor.actorId(), patientId);
+          if (store.tryInsertCancelledConfirmation(
+              UUID.randomUUID(), actor.actorId(), normalizedKey, patientId, now)) {
+            return ConfirmationStatusView.ofStatus(ConfirmationStatus.CANCELLED);
+          }
+
+          Optional<BindingConfirmationRecord> locked;
+          try {
+            locked = store.tryLockConfirmationNoWait(actor.actorId(), normalizedKey);
+          } catch (PessimisticLockingFailureException inFlight) {
+            return ConfirmationStatusView.ofStatus(ConfirmationStatus.PENDING);
+          }
+
+          if (locked.isEmpty()) {
+            if (store.tryInsertCancelledConfirmation(
+                UUID.randomUUID(), actor.actorId(), normalizedKey, patientId, now)) {
+              return ConfirmationStatusView.ofStatus(ConfirmationStatus.CANCELLED);
+            }
+            return ConfirmationStatusView.ofStatus(ConfirmationStatus.PENDING);
+          }
+
+          BindingConfirmationRecord record = locked.get();
+          if (!patientId.equals(record.patientId())) {
+            throw new DevicePairingException(Code.IDEMPOTENCY_CONFLICT);
+          }
+          return toConfirmationStatusView(record);
+        });
+
+    if (result.status() == ConfirmationStatus.CANCELLED) {
+      LOG.info(
+          "Device binding confirmation cancelled: actorId={} patientId={}",
+          actor.actorId(),
+          patientId);
+    }
+    return result;
+  }
+
   public ConfirmedBindingView confirmBinding(
       AuthenticatedActor actor,
       String idempotencyKey,
       UUID patientId,
       String pairingInput,
       boolean confirmRebind) {
-    if (actor == null
-        || patientId == null
-        || idempotencyKey == null
-        || idempotencyKey.isBlank()
-        || idempotencyKey.length() > 128) {
+    if (actor == null || patientId == null) {
       throw new DevicePairingException(Code.INVALID_INPUT);
     }
-    String normalizedKey = idempotencyKey.trim();
+    String normalizedKey = normalizeIdempotencyKey(idempotencyKey);
     requireBindPermission(actor.actorId(), patientId);
     ParsedPairingInput parsed = PairingQrCodec.parsePairingInput(pairingInput);
+    String requestFingerprint = computeConfirmRequestFingerprint(patientId, parsed, confirmRebind);
     Instant now = clock.instant();
 
     record ConfirmOutcome(
@@ -355,7 +475,44 @@ public class DevicePairingService {
 
     ConfirmOutcome outcome =
         transactions.execute(status -> {
-          // 1. Check idempotency key first so network retries return the exact original result.
+          // 1. Re-verify authorization and serialize on durable (actorId, idempotencyKey) row.
+          requireBindPermission(actor.actorId(), patientId);
+          store.tryInsertPendingConfirmation(
+              UUID.randomUUID(), actor.actorId(), normalizedKey, patientId, requestFingerprint, now);
+          BindingConfirmationRecord confirmation =
+              store
+                  .lockConfirmation(actor.actorId(), normalizedKey)
+                  .orElseThrow(
+                      () -> new IllegalStateException("Binding confirmation lock row missing"));
+          if (!patientId.equals(confirmation.patientId())) {
+            throw new DevicePairingException(Code.IDEMPOTENCY_CONFLICT);
+          }
+          switch (confirmation.status()) {
+            case SUCCEEDED -> {
+              if (!constantTimeEquals(confirmation.requestFingerprint(), requestFingerprint)) {
+                throw new DevicePairingException(Code.IDEMPOTENCY_CONFLICT);
+              }
+              return new ConfirmOutcome(
+                  new ConfirmedBindingView(
+                      confirmation.bindingId(),
+                      confirmation.deviceId(),
+                      confirmation.bindingEpoch(),
+                      confirmation.boundAt()),
+                  List.of(),
+                  true);
+            }
+            case CANCELLED -> throw new DevicePairingException(Code.CONFIRMATION_CANCELLED);
+            case REJECTED -> throw new DevicePairingException(Code.CONFIRMATION_REJECTED);
+            case PENDING -> {
+              if (confirmation.requestFingerprint() != null
+                  && !constantTimeEquals(confirmation.requestFingerprint(), requestFingerprint)) {
+                throw new DevicePairingException(Code.IDEMPOTENCY_CONFLICT);
+              }
+            }
+            case UNKNOWN -> throw new IllegalStateException("Unexpected UNKNOWN persisted status");
+          }
+
+          // Fallback compatibility check if a pre-V9 session already recorded this idempotency key.
           Optional<PairingSessionRecord> existingByKey =
               store.findPairingSessionByIdempotencyKey(actor.actorId(), normalizedKey);
           if (existingByKey.isPresent()) {
@@ -364,6 +521,13 @@ public class DevicePairingService {
                 || !matchesPairingInput(prev, parsed)) {
               throw new DevicePairingException(Code.IDEMPOTENCY_CONFLICT);
             }
+            store.markConfirmationSucceeded(
+                confirmation.id(),
+                prev.confirmedBindingId(),
+                prev.deviceId(),
+                prev.confirmedEpoch(),
+                prev.confirmedAt(),
+                now);
             return new ConfirmOutcome(
                 new ConfirmedBindingView(
                     prev.confirmedBindingId(),
@@ -374,8 +538,7 @@ public class DevicePairingService {
                 true);
           }
 
-          // 2. Re-verify authorization inside the transaction and lock the pairing session.
-          requireBindPermission(actor.actorId(), patientId);
+          // 2. Lock the pairing session and validate it is still pending and matches input.
           PairingSessionRecord session = findSessionForInput(parsed, true);
           verifySessionPendingAndMatches(session, parsed, now);
 
@@ -454,6 +617,13 @@ public class DevicePairingService {
                 existing.bindingEpoch(),
                 now,
                 claimExpiresAt);
+            store.markConfirmationSucceeded(
+                confirmation.id(),
+                existing.id(),
+                session.deviceId(),
+                existing.bindingEpoch(),
+                now,
+                now);
             toDisconnect.add(session.deviceId());
             return new ConfirmOutcome(
                 new ConfirmedBindingView(
@@ -521,6 +691,13 @@ public class DevicePairingService {
               newEpoch,
               now,
               claimExpiresAt);
+          store.markConfirmationSucceeded(
+              confirmation.id(),
+              newBindingId,
+              session.deviceId(),
+              newEpoch,
+              now,
+              now);
 
           return new ConfirmOutcome(
               new ConfirmedBindingView(newBindingId, session.deviceId(), newEpoch, now),
@@ -752,11 +929,62 @@ public class DevicePairingService {
   }
 
   private void requireBindPermission(UUID actorId, UUID patientId) {
+    requirePermission(actorId, patientId, DEVICE_BIND_PERMISSION);
+  }
+
+  private void requirePermission(UUID actorId, UUID patientId, String permissionCode) {
     try {
-      authorization.requirePatientPermission(actorId, patientId, DEVICE_BIND_PERMISSION);
+      authorization.requirePatientPermission(actorId, patientId, permissionCode);
     } catch (AuthorizationException denied) {
       throw new DevicePairingException(Code.ACCESS_DENIED);
     }
+  }
+
+  private static String normalizeIdempotencyKey(String idempotencyKey) {
+    if (idempotencyKey == null || idempotencyKey.isBlank()) {
+      throw new DevicePairingException(Code.INVALID_INPUT);
+    }
+    String normalized = idempotencyKey.trim();
+    if (normalized.length() > 128) {
+      throw new DevicePairingException(Code.INVALID_INPUT);
+    }
+    return normalized;
+  }
+
+  private String computeConfirmRequestFingerprint(
+      UUID patientId, ParsedPairingInput parsed, boolean confirmRebind) {
+    String inputPart =
+        switch (parsed) {
+          case ParsedQrUri qr ->
+              "QR:"
+                  + tokenCodec.sha256Hex(qr.pairingToken())
+                  + ":"
+                  + qr.deviceId()
+                  + ":"
+                  + qr.deviceKind().name()
+                  + ":"
+                  + qr.deviceModel()
+                  + ":"
+                  + qr.slotCount()
+                  + ":"
+                  + qr.fingerprint();
+          case ParsedShortCode sc -> "SC:" + tokenCodec.sha256Hex(sc.normalizedShortCode());
+        };
+    return tokenCodec.sha256Hex(patientId + "|" + inputPart + "|" + confirmRebind);
+  }
+
+  private static ConfirmationStatusView toConfirmationStatusView(BindingConfirmationRecord record) {
+    return switch (record.status()) {
+      case SUCCEEDED ->
+          ConfirmationStatusView.succeeded(
+              new ConfirmedBindingView(
+                  record.bindingId(),
+                  record.deviceId(),
+                  record.bindingEpoch(),
+                  record.boundAt()));
+      case REJECTED, CANCELLED, PENDING, UNKNOWN ->
+          ConfirmationStatusView.ofStatus(record.status());
+    };
   }
 
   private PairingSessionRecord findSessionForInput(ParsedPairingInput input, boolean lock) {

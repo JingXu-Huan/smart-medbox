@@ -3,8 +3,10 @@ package io.github.jingxuhuan.medbox.device.internal.infra.web;
 import io.github.jingxuhuan.medbox.device.internal.application.DevicePairingService;
 import io.github.jingxuhuan.medbox.device.internal.application.DevicePairingService.BindingPreviewView;
 import io.github.jingxuhuan.medbox.device.internal.application.DevicePairingService.ClaimedDeviceTokenView;
+import io.github.jingxuhuan.medbox.device.internal.application.DevicePairingService.ConfirmationStatusView;
 import io.github.jingxuhuan.medbox.device.internal.application.DevicePairingService.ConfirmedBindingView;
 import io.github.jingxuhuan.medbox.device.internal.application.DevicePairingService.CreatedPairingSession;
+import io.github.jingxuhuan.medbox.device.internal.application.DevicePairingService.CurrentBindingEnvelope;
 import io.github.jingxuhuan.medbox.device.internal.application.DevicePairingService.PairingStatusView;
 import io.github.jingxuhuan.medbox.device.internal.application.DevicePairingService.UnboundDeviceView;
 import io.github.jingxuhuan.medbox.device.internal.application.DevicePairingService.WsTicketView;
@@ -26,12 +28,14 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.core.Authentication;
 import org.springframework.transaction.TransactionException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
@@ -44,6 +48,7 @@ class DevicePairingController {
   private static final Set<String> PREVIEW_KEYS = Set.of("patientId", "pairingInput");
   private static final Set<String> CONFIRM_KEYS =
       Set.of("patientId", "pairingInput", "confirmRebind");
+  private static final Set<String> CANCEL_CONFIRMATION_KEYS = Set.of("patientId");
 
   private final DevicePairingService pairingService;
 
@@ -131,6 +136,43 @@ class DevicePairingController {
                 actor, idempotencyKey, patientId, pairingInput, confirmRebind));
   }
 
+  @GetMapping("/api/v1/device-bindings/current")
+  ResponseEntity<CurrentBindingEnvelope> currentBinding(
+      Authentication principal, @RequestParam("patientId") UUID patientId) {
+    AuthenticatedActor actor = (AuthenticatedActor) principal.getPrincipal();
+    return ResponseEntity.ok()
+        .cacheControl(CacheControl.noStore())
+        .body(pairingService.getCurrentBinding(actor, patientId));
+  }
+
+  @GetMapping("/api/v1/device-bindings/confirmations/{idempotencyKey}")
+  ResponseEntity<ConfirmationStatusView> confirmationStatus(
+      Authentication principal,
+      @PathVariable("idempotencyKey") String idempotencyKey,
+      @RequestParam("patientId") UUID patientId) {
+    AuthenticatedActor actor = (AuthenticatedActor) principal.getPrincipal();
+    return ResponseEntity.ok()
+        .cacheControl(CacheControl.noStore())
+        .body(pairingService.getConfirmationStatus(actor, patientId, idempotencyKey));
+  }
+
+  @PostMapping(
+      value = "/api/v1/device-bindings/confirmations/{idempotencyKey}/cancel",
+      consumes = "application/json")
+  ResponseEntity<ConfirmationStatusView> cancelConfirmation(
+      Authentication principal,
+      @PathVariable("idempotencyKey") String idempotencyKey,
+      @RequestBody Map<String, Object> body) {
+    if (!body.keySet().equals(CANCEL_CONFIRMATION_KEYS)) {
+      throw new DevicePairingException(Code.INVALID_INPUT);
+    }
+    UUID patientId = requiredUuid(body, "patientId");
+    AuthenticatedActor actor = (AuthenticatedActor) principal.getPrincipal();
+    return ResponseEntity.ok()
+        .cacheControl(CacheControl.noStore())
+        .body(pairingService.cancelConfirmation(actor, patientId, idempotencyKey));
+  }
+
   @PostMapping("/api/v1/device-bindings/{deviceId}/unbind")
   ResponseEntity<UnboundDeviceView> unbind(
       Authentication principal, @PathVariable("deviceId") String deviceId) {
@@ -164,6 +206,7 @@ class DevicePairingController {
   @ExceptionHandler({
     HttpMessageNotReadableException.class,
     MethodArgumentTypeMismatchException.class,
+    MissingServletRequestParameterException.class,
     IllegalArgumentException.class
   })
   ResponseEntity<ErrorResponse> invalidInput(Exception ignored) {

@@ -9,12 +9,14 @@
 ## 架构与业务约束
 
 - Java 21、Spring Boot、PostgreSQL；模块化单体，跨模块只使用 external 的显式接口与 DTO。
-- external 表示代码调用契约，不等于匿名 HTTP API；Controller 位于 internal.infrastructure.web。
+- external 表示代码调用契约，不等于匿名 HTTP API；Controller 位于 internal.infra.web。
 - 领域不依赖框架、具体客户端或其他模块；基础设施实现应用/领域端口。
+- SYS-R10 / ADR-012：各模块技术适配独立放在 internal.infra，application/domain 不反向依赖 infra；同包测试与适配器一并维护包名。全局框架装配仍归 bootstrap，不为本次包组织调整扩大公开可见性或跨模块访问。
 - 时间使用 UTC Instant/timestamptz；计划保留 IANA 时区；数量使用 BigDecimal/numeric 和明确单位。
 - 对象授权逐次核对，代办保留 actorId、patientId、source 与审计；敏感数据不进入日志或公开样例。
 - AI 只产生候选字段，发布必须人工核对；开盖、取药确认和实际服药分开。
 - 新增表与字段用后续 Flyway 迁移；不改已应用的 V1，也不把现有基础表等同已完成用例。
+- 日志不入业务库：运行、请求、认证和操作日志统一写入独立日志目录；不创建日志表、日志仓储、JDBC appender 或借 outbox/inbox 储存日志。业务记录保留 actor/source 等字段，日志在事务结果确定后输出，不成为提交/回滚条件；遵守 SYS-R09 / ADR-010。
 - 数据库只使用 ID 逻辑关联，禁止创建物理外键或 ORM 自动外键。本表主键、唯一性、非空和 CHECK 继续使用；跨表存在性、归属、授权、删除/归档和并发引用的一致性由应用服务经 external 契约落实。
 
 ## 开发过程约束

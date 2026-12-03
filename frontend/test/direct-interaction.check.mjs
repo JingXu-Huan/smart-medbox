@@ -6,6 +6,7 @@ import {
   feedbackCues,
   slotWeightGrams,
   formatWeight,
+  summarizeActivePlan,
   MAX_SLOT_PILLS,
 } from "../src/device/model.ts";
 import { PointerGesture } from "../src/components/pointerGesture.ts";
@@ -250,4 +251,37 @@ test("configuring slot medicine sets a single medicine, clamps count, and clears
   assert.equal(cleared.slots[4].medicine, null);
   assert.equal(cleared.slots[4].pills.length, 0);
   assert.equal(slotWeightGrams(cleared.slots[4]), 0);
+});
+test("active medication plan summarizes compactly and updates via applyPlan", () => {
+  const initialSummary = summarizeActivePlan(initialState.activePlan);
+  assert.equal(initialSummary.active, true);
+  assert.equal(initialSummary.badge, "计划 v3");
+  assert.match(initialSummary.summary, /08:00 1仓×1粒/);
+
+  const dispatched = demoReducer(initialState, {
+    type: "applyPlan",
+    plan: {
+      planId: "plan-srv-9",
+      planVersion: 5,
+      status: "ACTIVE",
+      source: "backend",
+      title: "高血压早晚计划",
+      tasks: [
+        { taskId: "a", slot: 1, timeLabel: "07:30", quantity: "1", unit: "粒" },
+        { taskId: "b", slot: 2, timeLabel: "12:00", quantity: "2", unit: "片" },
+        { taskId: "c", slot: 3, timeLabel: "18:00", quantity: "1", unit: "片" },
+        { taskId: "d", slot: 4, timeLabel: "21:30", quantity: "1", unit: "粒" },
+      ],
+    },
+  });
+  const updatedSummary = summarizeActivePlan(dispatched.activePlan);
+  assert.equal(updatedSummary.badge, "计划 v5");
+  assert.match(updatedSummary.summary, /\+1项$/);
+
+  const paused = demoReducer(dispatched, {
+    type: "applyPlan",
+    plan: { ...dispatched.activePlan, planVersion: 6, status: "PAUSED" },
+  });
+  assert.equal(summarizeActivePlan(paused.activePlan).active, false);
+  assert.equal(summarizeActivePlan(paused.activePlan).badge, "暂停 v6");
 });

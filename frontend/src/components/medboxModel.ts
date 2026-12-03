@@ -6,6 +6,7 @@ import {
   medicineKinds,
   slotIds,
   slotWeightGrams,
+  summarizeActivePlan,
   type DemoState,
   type DeviceKey,
   type MedicineKind,
@@ -171,12 +172,12 @@ function caseWall() {
   // Rounded vertical shoulders are lofted independently of the six well openings.
   const profiles = [
     [0.32, 8.6, 6.0, 0.55],
-    [0.38, 8.67, 6.07, 0.57],
-    [0.48, 8.73, 6.13, 0.59],
-    [0.62, 8.76, 6.16, 0.6],
-    [1.38, 8.76, 6.16, 0.6],
-    [1.52, 8.73, 6.13, 0.59],
-    [1.64, 8.67, 6.07, 0.57],
+    [0.37, 8.68, 6.08, 0.57],
+    [0.44, 8.74, 6.14, 0.59],
+    [0.54, 8.76, 6.16, 0.6],
+    [1.48, 8.76, 6.16, 0.6],
+    [1.58, 8.73, 6.13, 0.59],
+    [1.66, 8.67, 6.07, 0.57],
     [1.72, 8.61, 6.01, 0.55],
     [1.77, 8.58, 5.98, 0.54],
   ];
@@ -615,9 +616,10 @@ export function createMedboxModel() {
     wellLights.push(light);
   }
 
+  const panelY = 1.01;
   const panel = new THREE.Group();
-  panel.position.set(0, 0.96, 2.86);
-  panel.rotation.x = -0.4;
+  panel.position.set(0, panelY, slopeFront(3.08, panelY));
+  panel.rotation.x = -Math.atan2(0.62, 1.47);
   root.add(panel);
   const bezelMaterial = new THREE.MeshStandardMaterial({
     color: 0xbca58a,
@@ -625,36 +627,36 @@ export function createMedboxModel() {
     metalness: 0.22,
   });
   const bezel = surface(
-    extrude(outline(4.2, 1.48, 0.25), 0.06, 0.035, false),
+    extrude(outline(4.04, 1.28, 0.22), 0.055, 0.022, false),
     bezelMaterial,
   );
-  bezel.position.set(-1.3, 0, 0.01);
+  bezel.position.set(-1.35, 0, -0.03);
   panel.add(bezel);
   const screenInset = surface(
-    extrude(outline(3.98, 1.27, 0.2), 0.025, 0.02, false),
+    extrude(outline(3.84, 1.1, 0.18), 0.02, 0.012, false),
     new THREE.MeshStandardMaterial({ color: 0x72614e, roughness: 0.48 }),
   );
-  screenInset.position.set(-1.3, 0, 0.09);
+  screenInset.position.set(-1.35, 0, 0.025);
   panel.add(screenInset);
   const screenCanvas = document.createElement("canvas");
-  screenCanvas.width = 1536;
-  screenCanvas.height = 512;
+  screenCanvas.width = SCREEN_WIDTH;
+  screenCanvas.height = SCREEN_HEIGHT;
   const screenTexture = new THREE.CanvasTexture(screenCanvas);
   screenTexture.colorSpace = THREE.SRGBColorSpace;
   const screen = new THREE.Mesh(
-    new THREE.PlaneGeometry(3.83, 1.18),
+    new THREE.PlaneGeometry(3.68, 1.02),
     new THREE.MeshBasicMaterial({
       map: screenTexture,
       transparent: true,
       toneMapped: false,
     }),
   );
-  // Keep the display ahead of the inset's bevel, whose front reaches z = 0.135.
-  screen.position.set(-1.3, 0, 0.15);
+  // Keep the display ahead of the inset's bevel, whose front reaches z = 0.057.
+  screen.position.set(-1.35, 0, 0.062);
   screen.userData.action = { type: "screen" } satisfies PickAction;
   panel.add(screen);
   const glass = new THREE.Mesh(
-    new THREE.PlaneGeometry(3.81, 1.16),
+    new THREE.PlaneGeometry(3.66, 1.0),
     new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
       roughness: 0.12,
@@ -665,21 +667,21 @@ export function createMedboxModel() {
       depthWrite: false,
     }),
   );
-  glass.position.set(-1.3, 0, 0.16);
+  glass.position.set(-1.35, 0, 0.068);
   glass.raycast = () => {};
   panel.add(glass);
 
   const keys = deviceKeys.map(({ key, label }, i) => {
-    const x = 1.62 + (i % 2) * 1.14,
-      y = i < 2 ? 0.4 : -0.4;
+    const x = 1.45 + (i % 2) * 1.1,
+      y = i < 2 ? 0.3 : -0.3;
     const socket = surface(
-      extrude(outline(1.04, 0.74, 0.19), 0.032, 0.02, false),
+      extrude(outline(0.98, 0.54, 0.14), 0.04, 0.012, false),
       bezelMaterial,
     );
-    socket.position.set(x, y, 0.035);
+    socket.position.set(x, y, -0.026);
     panel.add(socket);
     const group = new THREE.Group();
-    group.position.set(x, y, 0.09);
+    group.position.set(x, y, 0.008);
     group.userData.action = { type: "key", key } satisfies PickAction;
     const material = new THREE.MeshPhysicalMaterial({
       color: 0xe5d5bf,
@@ -689,14 +691,14 @@ export function createMedboxModel() {
       clearcoat: 0.22,
     });
     const button = surface(
-      extrude(outline(0.96, 0.66, 0.17), 0.082, 0.028, false),
+      extrude(outline(0.88, 0.46, 0.12), 0.055, 0.018, false),
       material,
     );
-    const icon = marking(label, 0.82, 0.56, key);
-    icon.position.z = 0.114;
+    const icon = marking(label, 0.62, 0.42, key);
+    icon.position.z = 0.075;
     group.add(button, icon);
     panel.add(group);
-    return { key, group, material, restZ: 0.09 };
+    return { key, group, material, restZ: 0.008 };
   });
 
   // Subtle recessed acoustic slot grille placed cleanly on the left side flank.
@@ -863,146 +865,434 @@ export function createMedboxModel() {
   };
 }
 
+/** Device screen texture size; matches the 3.68 × 1.02 display plane so text is not stretched. */
+export const SCREEN_WIDTH = 1848;
+export const SCREEN_HEIGHT = 512;
+
+const UI_FONT = "'Microsoft YaHei', 'PingFang SC', sans-serif";
+const NUM_FONT = "'Segoe UI', Arial, sans-serif";
+
+const screenPalette = {
+  ink: "#302518",
+  muted: "#7a6550",
+  faint: "rgba(109, 88, 66, 0.18)",
+  accent: "#21483b",
+  accentSoft: "rgba(33, 72, 59, 0.12)",
+  amber: "#c47a2c",
+  card: "rgba(255, 250, 240, 0.72)",
+  paper: "#fffaf0",
+};
+
+function drawMedicineIcon(
+  ctx: CanvasRenderingContext2D,
+  kind: MedicineKind | null,
+  x: number,
+  y: number,
+  size: number,
+  onDark = false,
+) {
+  const s = size / 52;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(s, s);
+  if (kind === "tablet") {
+    ctx.fillStyle = "#fffaf0";
+    ctx.strokeStyle = "#b59a7b";
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.arc(0, 0, 48, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-30, 0);
+    ctx.lineTo(30, 0);
+    ctx.stroke();
+  } else if (kind === "oval") {
+    ctx.rotate(-Math.PI / 6);
+    ctx.fillStyle = "#6c8b6a";
+    ctx.strokeStyle = "#4b6649";
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 56, 33, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (kind === "capsule") {
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = "#b5663b";
+    ctx.beginPath();
+    ctx.roundRect(-30, -60, 60, 120, 30);
+    ctx.fill();
+    ctx.fillStyle = "#f9f1e4";
+    ctx.beginPath();
+    ctx.roundRect(-30, 0, 60, 60, [0, 0, 30, 30]);
+    ctx.fill();
+    ctx.strokeStyle = "#d4a678";
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(-30, 0);
+    ctx.lineTo(30, 0);
+    ctx.stroke();
+  } else {
+    ctx.strokeStyle = onDark
+      ? "rgba(255, 250, 240, 0.6)"
+      : "rgba(109, 88, 66, 0.45)";
+    ctx.lineWidth = 6;
+    ctx.setLineDash([12, 10]);
+    ctx.beginPath();
+    ctx.arc(0, 0, 44, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function slotStatus(slot: DemoState["slots"][SlotId]) {
+  if (slot.open) return { label: "已打开", color: screenPalette.amber };
+  if (slot.confirmed) return { label: "已确认", color: screenPalette.accent };
+  return { label: "已合盖", color: screenPalette.muted };
+}
+
+function chip(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  fill: string,
+  color: string,
+  font = `bold 28px ${UI_FONT}`,
+) {
+  ctx.font = font;
+  const width = ctx.measureText(text).width + 32;
+  ctx.fillStyle = fill;
+  ctx.beginPath();
+  ctx.roundRect(x, y - 22, width, 44, 22);
+  ctx.fill();
+  ctx.fillStyle = color;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, x + 16, y + 1);
+  return width;
+}
+
+/**
+ * Device screen layout (1848 × 512):
+ *   status bar  │ clock · date                         sync · plan version
+ *   body        │ slot menu (6 rows) │ selected slot detail │ today's plan
+ *   footer      │ notice                                  key hints
+ */
 export function drawDeviceScreen(
   ctx: CanvasRenderingContext2D,
   state: DemoState,
   minute: string,
 ) {
-  const w = 1536,
-    h = 512;
+  const w = SCREEN_WIDTH,
+    h = SCREEN_HEIGHT,
+    pad = 28;
+  const p = screenPalette;
   ctx.clearRect(0, 0, w, h);
   ctx.save();
   ctx.beginPath();
-  ctx.roundRect(0, 0, w, h, 50);
+  ctx.roundRect(0, 0, w, h, 40);
   ctx.clip();
   const background = ctx.createLinearGradient(0, 0, 0, h);
-  background.addColorStop(0, "#fff2dc");
-  background.addColorStop(1, "#f3d3a8");
+  background.addColorStop(0, "#fff4e2");
+  background.addColorStop(1, "#f4dab4");
   ctx.fillStyle = background;
   ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = "#302518";
-  ctx.textBaseline = "alphabetic";
+
+  // ── Status bar ──────────────────────────────────────────────
+  const barH = 68;
+  ctx.fillStyle = "#3a2e22";
+  ctx.fillRect(0, 0, w, barH);
+  ctx.textBaseline = "middle";
   ctx.textAlign = "left";
-  ctx.font = "bold 172px Arial, sans-serif";
-  ctx.fillText(minute, 68, 192);
-
-  const slot = state.slots[state.selected];
-  const weightText = formatWeight(slotWeightGrams(slot));
-
-  // Top-right: local demo badge + live simulated compartment weight readout.
-  ctx.fillStyle = "#64785c";
-  ctx.font = "52px sans-serif";
-  ctx.textAlign = "right";
-  ctx.fillText("本地演示", 1468, 86);
-
-  ctx.fillStyle = "#21483b";
-  ctx.font = "bold 104px Arial, sans-serif";
-  ctx.fillText(weightText, 1468, 200);
-  const weightWidth = ctx.measureText(weightText).width;
-  ctx.fillStyle = "#6d5842";
-  ctx.font = "52px sans-serif";
+  ctx.fillStyle = p.paper;
+  ctx.font = `bold 40px ${NUM_FONT}`;
+  ctx.fillText(minute, pad + 8, barH / 2 + 2);
+  const clockW = ctx.measureText(minute).width;
+  const now = new Date();
+  const weekday = "日一二三四五六"[now.getDay()];
+  ctx.fillStyle = "rgba(255, 244, 226, 0.7)";
+  ctx.font = `28px ${UI_FONT}`;
   ctx.fillText(
-    `称重 · ${slot.pills.length}粒`,
-    1468 - weightWidth - 28,
-    188,
-    460,
+    `${now.getMonth() + 1}月${now.getDate()}日 周${weekday}`,
+    pad + 8 + clockW + 22,
+    barH / 2 + 2,
   );
 
-  const strip = ctx.createLinearGradient(0, 248, 0, 457);
-  strip.addColorStop(0, "#ffd59f");
-  strip.addColorStop(1, "#f6be86");
-  ctx.fillStyle = strip;
-  ctx.beginPath();
-  ctx.roundRect(45, 242, 1446, 216, 48);
-  ctx.fill();
-
-  // Draw an icon matching the compartment's assigned medicine.
-  ctx.save();
-  ctx.translate(162, 350);
-  if (slot.medicine === "tablet") {
-    ctx.fillStyle = "#fffaf0";
-    ctx.strokeStyle = "#b59a7b";
-    ctx.lineWidth = 8;
-    ctx.beginPath();
-    ctx.arc(0, 0, 62, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(-40, 0);
-    ctx.lineTo(40, 0);
-    ctx.stroke();
-  } else if (slot.medicine === "oval") {
-    ctx.rotate(-Math.PI / 6);
-    ctx.fillStyle = "#6c8b6a";
-    ctx.strokeStyle = "#4b6649";
-    ctx.lineWidth = 7;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 74, 44, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-  } else if (slot.medicine === "capsule") {
-    ctx.rotate(Math.PI / 4);
-    ctx.fillStyle = "#b5663b";
-    ctx.beginPath();
-    ctx.roundRect(-40, -78, 80, 156, 38);
-    ctx.fill();
-    ctx.fillStyle = "#f9f1e4";
-    ctx.beginPath();
-    ctx.roundRect(-40, 0, 80, 78, [0, 0, 38, 38]);
-    ctx.fill();
-    ctx.strokeStyle = "#d4a678";
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.moveTo(-40, 0);
-    ctx.lineTo(40, 0);
-    ctx.stroke();
-  } else {
-    ctx.strokeStyle = "rgba(109, 88, 66, 0.45)";
-    ctx.lineWidth = 7;
-    ctx.setLineDash([14, 12]);
-    ctx.beginPath();
-    ctx.arc(0, 0, 56, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-  ctx.restore();
-
-  const medName = slot.medicine
-    ? medicineCatalog[slot.medicine].name
-    : "未装药";
-  const headline = state.notice.startsWith("请先打开")
-    ? "请先打开药仓"
-    : `${state.selected}号仓 · ${medName}`;
-  const stateLabel = slot.confirmed
-    ? "已确认"
-    : slot.open
-      ? "已打开"
-      : "已合盖";
-  const subline = slot.medicine
-    ? `${stateLabel} · ${slot.pills.length}粒`
-    : `${stateLabel} · 点击右侧配药`;
-
-  ctx.fillStyle = "#352519";
-  ctx.font = "bold 92px sans-serif";
-  ctx.textAlign = "left";
-  ctx.fillText(headline, 268, 344, 980);
-
-  ctx.fillStyle = "#6d4e34";
-  ctx.font = "50px sans-serif";
-  ctx.fillText(subline, 270, 418, 980);
-
-  // Subtle pill badge hinting that clicking the N号仓 bar configures its medicines.
-  ctx.fillStyle = "rgba(33, 72, 59, 0.14)";
-  ctx.beginPath();
-  ctx.roundRect(1284, 304, 178, 92, 46);
-  ctx.fill();
-  ctx.fillStyle = "#21483b";
-  ctx.font = "bold 46px sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText("配药 ›", 1375, 367);
+  ctx.fillStyle = "rgba(255, 244, 226, 0.85)";
+  ctx.font = `bold 28px ${UI_FONT}`;
+  ctx.fillText("智能药盒", w / 2, barH / 2 + 2);
 
-  ctx.fillStyle = "#6d5842";
-  ctx.font = "36px sans-serif";
-  ctx.fillText(state.notice, w / 2, 495, 1450);
+  const synced = state.activePlan?.source === "backend";
+  ctx.textAlign = "right";
+  ctx.font = `28px ${UI_FONT}`;
+  const syncText = synced ? "已同步" : "本地演示";
+  ctx.fillStyle = "rgba(255, 244, 226, 0.85)";
+  ctx.fillText(syncText, w - pad - 8, barH / 2 + 2);
+  const syncW = ctx.measureText(syncText).width;
+  ctx.fillStyle = synced ? "#8fd19e" : "#f0b46a";
+  ctx.beginPath();
+  ctx.arc(w - pad - 8 - syncW - 18, barH / 2 + 1, 8, 0, Math.PI * 2);
+  ctx.fill();
+
+  // ── Body ────────────────────────────────────────────────────
+  const bodyTop = barH + 18,
+    bodyBottom = 432;
+  const bodyH = bodyBottom - bodyTop;
+
+  // Left: slot menu, driven by the ▲/▼ keys.
+  const menuX = pad,
+    menuW = 440;
+  const rowH = bodyH / slotIds.length;
+  slotIds.forEach((id, i) => {
+    const slot = state.slots[id];
+    const y = bodyTop + i * rowH;
+    const cy = y + rowH / 2;
+    const active = id === state.selected;
+    if (active) {
+      ctx.fillStyle = p.accent;
+      ctx.beginPath();
+      ctx.roundRect(menuX, y + 3, menuW, rowH - 6, 14);
+      ctx.fill();
+    } else if (i > 0) {
+      ctx.fillStyle = p.faint;
+      ctx.fillRect(menuX + 16, y, menuW - 32, 2);
+    }
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "center";
+    ctx.font = `bold 30px ${NUM_FONT}`;
+    ctx.fillStyle = active ? p.paper : p.ink;
+    ctx.fillText(String(id), menuX + 34, cy + 1);
+    drawMedicineIcon(ctx, slot.medicine, menuX + 88, cy, 17, active);
+    ctx.textAlign = "left";
+    ctx.font = `${active ? "bold " : ""}30px ${UI_FONT}`;
+    ctx.fillStyle = active ? p.paper : slot.medicine ? p.ink : p.muted;
+    const name = slot.medicine
+      ? medicineCatalog[slot.medicine].shortLabel.split(" ")[0]
+      : "空仓";
+    ctx.fillText(name, menuX + 122, cy + 1, 170);
+    ctx.textAlign = "right";
+    ctx.font = `28px ${UI_FONT}`;
+    ctx.fillStyle = active ? "rgba(255, 250, 240, 0.85)" : p.muted;
+    ctx.fillText(`${slot.pills.length}粒`, menuX + menuW - 52, cy + 1);
+    const status = slotStatus(slot);
+    ctx.fillStyle =
+      slot.open || slot.confirmed
+        ? active
+          ? p.paper
+          : status.color
+        : active
+          ? "rgba(255, 250, 240, 0.35)"
+          : "rgba(109, 88, 66, 0.25)";
+    ctx.beginPath();
+    ctx.arc(menuX + menuW - 26, cy, 8, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Center: detail card for the selected slot.
+  const cardX = menuX + menuW + 20,
+    cardW = 760;
+  ctx.fillStyle = p.card;
+  ctx.strokeStyle = p.faint;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(cardX, bodyTop, cardW, bodyH, 24);
+  ctx.fill();
+  ctx.stroke();
+
+  const slot = state.slots[state.selected];
+  const status = slotStatus(slot);
+  const info = slot.medicine ? medicineCatalog[slot.medicine] : null;
+
+  ctx.textBaseline = "middle";
+  const chipY = bodyTop + 44;
+  const slotChipW = chip(
+    ctx,
+    `${state.selected}号仓`,
+    cardX + 28,
+    chipY,
+    p.accent,
+    p.paper,
+  );
+  chip(
+    ctx,
+    status.label,
+    cardX + 28 + slotChipW + 12,
+    chipY,
+    slot.open || slot.confirmed ? `${status.color}22` : p.faint,
+    status.color,
+  );
+
+  // "配药 ›" affordance: the whole screen opens the slot configuration panel.
+  ctx.font = `bold 28px ${UI_FONT}`;
+  const cfgText = "配药 ›";
+  const cfgW = ctx.measureText(cfgText).width + 36;
+  ctx.fillStyle = p.accentSoft;
+  ctx.beginPath();
+  ctx.roundRect(cardX + cardW - 28 - cfgW, chipY - 24, cfgW, 48, 24);
+  ctx.fill();
+  ctx.fillStyle = p.accent;
+  ctx.textAlign = "center";
+  ctx.fillText(cfgText, cardX + cardW - 28 - cfgW / 2, chipY + 1);
+
+  drawMedicineIcon(ctx, slot.medicine, cardX + 92, bodyTop + 156, 50);
+  ctx.textAlign = "left";
+  ctx.fillStyle = info ? p.ink : p.muted;
+  ctx.font = `bold 56px ${UI_FONT}`;
+  ctx.fillText(info ? info.name : "未装药", cardX + 172, bodyTop + 138, 540);
+  ctx.fillStyle = p.muted;
+  ctx.font = `28px ${UI_FONT}`;
+  ctx.fillText(
+    info
+      ? `单粒 ${formatWeight(info.weightGrams)} · 每仓最多 6 粒`
+      : "点击屏幕或从右侧托盘取药放入",
+    cardX + 174,
+    bodyTop + 188,
+    540,
+  );
+
+  // Stat cells: count / weight.
+  const statTop = bodyTop + 228,
+    statH = bodyH - 228 - 20;
+  const stats = [
+    { label: "数量", value: String(slot.pills.length), unit: "粒" },
+    {
+      label: "称重",
+      value: slotWeightGrams(slot).toFixed(1),
+      unit: "g",
+    },
+  ];
+  const statW = (cardW - 56 - 16) / stats.length;
+  stats.forEach((stat, i) => {
+    const x = cardX + 28 + i * (statW + 16);
+    ctx.fillStyle = "rgba(244, 214, 172, 0.55)";
+    ctx.beginPath();
+    ctx.roundRect(x, statTop, statW, statH, 16);
+    ctx.fill();
+    ctx.textAlign = "left";
+    ctx.fillStyle = p.muted;
+    ctx.font = `26px ${UI_FONT}`;
+    ctx.fillText(stat.label, x + 22, statTop + statH / 2 + 1);
+    ctx.textAlign = "right";
+    ctx.font = `26px ${UI_FONT}`;
+    const unitW = ctx.measureText(stat.unit).width;
+    ctx.fillText(stat.unit, x + statW - 22, statTop + statH / 2 + 4);
+    ctx.fillStyle = p.ink;
+    ctx.font = `bold 44px ${NUM_FONT}`;
+    ctx.fillText(stat.value, x + statW - 30 - unitW, statTop + statH / 2 + 2);
+  });
+
+  // Right: today's medication plan.
+  const planX = cardX + cardW + 20,
+    planW = w - pad - planX;
+  const plan = state.activePlan;
+  const planView = summarizeActivePlan(plan);
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+  ctx.fillStyle = p.ink;
+  ctx.font = `bold 30px ${UI_FONT}`;
+  ctx.fillText("用药计划", planX + 8, bodyTop + 26);
+  ctx.font = `bold 24px ${UI_FONT}`;
+  chip(
+    ctx,
+    planView.badge,
+    planX + planW - ctx.measureText(planView.badge).width - 32,
+    bodyTop + 26,
+    planView.active ? p.accentSoft : p.faint,
+    planView.active ? p.accent : p.muted,
+    `bold 24px ${UI_FONT}`,
+  );
+
+  const listTop = bodyTop + 64;
+  if (!plan || plan.status === "PAUSED" || plan.tasks.length === 0) {
+    ctx.textAlign = "center";
+    ctx.fillStyle = p.muted;
+    ctx.font = `28px ${UI_FONT}`;
+    ctx.fillText(
+      planView.summary,
+      planX + planW / 2,
+      (listTop + bodyBottom) / 2,
+      planW - 32,
+    );
+  } else {
+    const maxRows = 4;
+    const taskRowH = (bodyBottom - listTop) / maxRows;
+    const overflow = plan.tasks.length > maxRows;
+    const shown = plan.tasks.slice(0, overflow ? maxRows - 1 : maxRows);
+    shown.forEach((task, i) => {
+      const y = listTop + i * taskRowH;
+      const cy = y + taskRowH / 2;
+      const mine = task.slot === state.selected;
+      ctx.fillStyle = mine ? "rgba(33, 72, 59, 0.1)" : "rgba(255, 250, 240, 0.55)";
+      ctx.beginPath();
+      ctx.roundRect(planX, y + 4, planW, taskRowH - 8, 14);
+      ctx.fill();
+      if (mine) {
+        ctx.fillStyle = p.accent;
+        ctx.beginPath();
+        ctx.roundRect(planX, y + 4, 8, taskRowH - 8, [14, 0, 0, 14]);
+        ctx.fill();
+      }
+      ctx.textAlign = "left";
+      ctx.fillStyle = mine ? p.accent : p.ink;
+      ctx.font = `bold 34px ${NUM_FONT}`;
+      ctx.fillText(task.timeLabel, planX + 26, cy + 1);
+      ctx.font = `28px ${UI_FONT}`;
+      ctx.fillStyle = p.ink;
+      ctx.fillText(`${task.slot}号仓`, planX + 150, cy + 1);
+      ctx.textAlign = "right";
+      ctx.fillStyle = p.muted;
+      ctx.fillText(`×${task.quantity}${task.unit}`, planX + planW - 22, cy + 1);
+    });
+    if (overflow) {
+      ctx.textAlign = "center";
+      ctx.fillStyle = p.muted;
+      ctx.font = `26px ${UI_FONT}`;
+      ctx.fillText(
+        `还有 ${plan.tasks.length - shown.length} 项…`,
+        planX + planW / 2,
+        listTop + (maxRows - 0.5) * taskRowH,
+      );
+    }
+  }
+
+  // ── Footer: notice + key hints ──────────────────────────────
+  const footTop = 446;
+  ctx.fillStyle = p.faint;
+  ctx.fillRect(pad, footTop, w - pad * 2, 2);
+  const footY = (footTop + h) / 2 + 2;
+  const warn = state.notice.startsWith("请先");
+  ctx.textAlign = "left";
+  ctx.fillStyle = warn ? p.amber : p.ink;
+  ctx.font = `${warn ? "bold " : ""}28px ${UI_FONT}`;
+  ctx.fillText(state.notice, pad + 8, footY, 1160);
+
+  const hints: [string, string][] = [
+    ["▲▼", "选仓"],
+    ["✓", "确认"],
+    ["←", "返回"],
+  ];
+  let hx = w - pad - 8;
+  ctx.textAlign = "right";
+  for (let i = hints.length - 1; i >= 0; i--) {
+    const [glyph, label] = hints[i];
+    ctx.font = `26px ${UI_FONT}`;
+    ctx.fillStyle = p.muted;
+    ctx.fillText(label, hx, footY);
+    hx -= ctx.measureText(label).width + 10;
+    ctx.font = `bold 24px ${UI_FONT}`;
+    const gw = ctx.measureText(glyph).width + 18;
+    ctx.fillStyle = "rgba(58, 46, 34, 0.12)";
+    ctx.beginPath();
+    ctx.roundRect(hx - gw, footY - 18, gw, 36, 8);
+    ctx.fill();
+    ctx.fillStyle = p.ink;
+    ctx.textAlign = "center";
+    ctx.fillText(glyph, hx - gw / 2, footY + 1);
+    ctx.textAlign = "right";
+    hx -= gw + 30;
+  }
   ctx.restore();
 }
 

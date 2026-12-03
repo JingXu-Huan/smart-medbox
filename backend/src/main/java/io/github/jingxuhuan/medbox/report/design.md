@@ -10,7 +10,7 @@
 
 ## 设计与依赖
 
-[对外契约](external/design.md) · [内部协作](internal/design.md) · [应用层](internal/application/design.md) · [领域层](internal/domain/design.md) · [基础设施](internal/infrastructure/design.md)
+[对外契约](external/design.md) · [内部协作](internal/design.md) · [应用层](internal/application/design.md) · [领域层](internal/domain/design.md) · [基础设施](internal/infra/design.md)
 
 允许依赖：[identity.external](../identity/external/design.md)、[prescription.external](../prescription/external/design.md)、[device.external](../device/external/design.md)、[event.external](../event/external/design.md)、[inventory.external](../inventory/external/design.md)
 

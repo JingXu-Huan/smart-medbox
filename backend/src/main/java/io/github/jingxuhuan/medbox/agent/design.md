@@ -12,7 +12,7 @@
 
 本轮实现设计见 [AgentLoop 与候选结构](../../../../../../../../../docs/medication-plan-extraction.md)：应用层通过模型端口和候选解析端口执行有界循环；基础设施适配 Chat Completions；处方模块经 external 提供候选与校验契约。原有授权查询/持久化属于后续用例，本轮仅处理调用者主动提供的文本。
 
-[对外契约](external/design.md) · [内部协作](internal/design.md) · [应用层](internal/application/design.md) · [领域层](internal/domain/design.md) · [基础设施](internal/infrastructure/design.md)
+[对外契约](external/design.md) · [内部协作](internal/design.md) · [应用层](internal/application/design.md) · [领域层](internal/domain/design.md) · [基础设施](internal/infra/design.md)
 
 允许依赖：[identity.external](../identity/external/design.md)、[prescription.external](../prescription/external/design.md)、[report.external](../report/external/design.md)
 
@@ -23,7 +23,7 @@
 3. 模型响应经字段、类型、范围和工具参数校验；每个工具重新校验授权，调用 prescription/report 的 external。
 4. 保存候选需经 prescription 的候选写入契约，保持待人工核对；查询摘要附业务来源，模型失败转人工录入或直接查询。
 
-事务边界：外部模型网络调用不放在长数据库事务内；取得并校验结果后，使用短事务经 prescription 保存候选与审计。查询工具不越过原模块事务与权限。
+事务边界：外部模型网络调用不放在长数据库事务内；取得并校验结果后，需要持久化候选时，使用短事务经 prescription 保存候选及操作者/来源字段；操作日志在提交后输出。查询工具不越过原模块事务与权限。
 
 ## 对外契约
 
@@ -36,7 +36,7 @@
 ## 数据与异常
 
 - V1 无 Agent 专属表；来源与候选通过 prescription 的公开契约保存。
-- 执行记录若持久化，先确定最小字段、脱敏与保留期限；不能直接保存完整原文/密钥。
+- 执行过程只输出独立目录中的文件日志，不建执行日志表；需要业务追溯的模型/提示词版本随候选业务数据保存，日志不包含完整原文/密钥。
 - 模型供应商、提示词版本和 schema 版本应可追踪，但当前尚未实现。
 
 - 超时、配额、无效 JSON/schema：明确失败，保留人工输入和直接查询入口。
@@ -47,7 +47,7 @@
 
 - 外部模型供应商、凭据注入、脱敏和保留策略。
 - 字段 schema、来源证据格式与执行预算。
-- 工具白名单、结果脱敏、提示词版本和执行记录结构。
+- 工具白名单、结果脱敏、提示词版本和文件日志字段。
 
 ## 追溯与维护
 

@@ -9,7 +9,7 @@
 ## 本包规则
 
 - 其他模块不得依赖本包或子包；通过 external 暴露能力。
-- application 编排、domain 管规则、infrastructure 做适配，具体内部依赖方向按 design.md。
+- application 编排、domain 管规则、infra 做适配，具体内部依赖方向按 design.md。
 - 实现类默认包可见，仅确有跨内部包使用需求才公开。
 - 本模块事务、幂等和失败规则继承模块约束，不在局部用例中放宽。
 

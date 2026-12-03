@@ -14,7 +14,7 @@
   - 负责：external、domain；规格：RX-R01、RX-R02；验收：RX-AC01。
   - 完成依据：实际修改路径与行为说明；验证状态另记。
 - [ ] RX-T02：建立任务和核对记录迁移，实现不可变快照与并发版本分配。
-  - 负责：domain、infrastructure；规格：RX-R02、RX-R03、RX-R04；验收：RX-AC02、RX-AC03。
+  - 负责：domain、infra；规格：RX-R02、RX-R03、RX-R04；验收：RX-AC02、RX-AC03。
   - 完成依据：实际修改路径与行为说明；验证状态另记。
 - [ ] RX-T03：实现人工核对、审批与发布用例，接入 identity 与 device 对外接口。
   - 负责：application；规格：RX-R01、RX-R02、RX-R03；验收：RX-AC01、RX-AC03。
@@ -62,19 +62,19 @@
 
 - [ ] RX-internal-domain-T01：定义上述用例真正需要的聚合、值对象与构造约束。
 - [ ] RX-internal-domain-T02：将 RX 规则落实到创建、状态转换和更正方法，防止绕过。
-- [ ] RX-internal-domain-T03：仅为领域需要的数据访问定义端口，实现在 infrastructure。
+- [ ] RX-internal-domain-T03：仅为领域需要的数据访问定义端口，实现在 infra。
 - [ ] RX-internal-domain-T04：设计边界条件验证，准备推送时按仓库规约执行必要测试。
 
-## medbox.prescription.internal.infrastructure
+## medbox.prescription.internal.infra
 
-<a id="medbox-prescription-internal-infrastructure"></a>
+<a id="medbox-prescription-internal-infra"></a>
 
-负责包：[medbox.prescription.internal.infrastructure](internal/infrastructure/design.md)。关联规格：[RX 需求](requirements.md)；验收：[本包验收](acceptance.md#medbox-prescription-internal-infrastructure)。
+负责包：[medbox.prescription.internal.infra](internal/infra/design.md)。关联规格：[RX 需求](requirements.md)；验收：[本包验收](acceptance.md#medbox-prescription-internal-infra)。
 
-- [ ] RX-internal-infrastructure-T01：对照端口列出真实数据/外部客户端需求，细化 schema、索引与失败转换。
-- [ ] RX-internal-infrastructure-T02：接入应用层既定事务，验证唯一约束和并发失败不会产生部分业务写入。
-- [ ] RX-internal-infrastructure-T03：设置外部 IO 超时、重试和资源上限；重试沿用稳定业务标识。
-- [ ] RX-internal-infrastructure-T04：有真实实现后补充相应 HTTP/消息/客户端子包的 SDD 与必要适配测试。
+- [ ] RX-internal-infra-T01：对照端口列出真实数据/外部客户端需求，细化 schema、索引与失败转换。
+- [ ] RX-internal-infra-T02：接入应用层既定事务，验证唯一约束和并发失败不会产生部分业务写入。
+- [ ] RX-internal-infra-T03：设置外部 IO 超时、重试和资源上限；重试沿用稳定业务标识。
+- [ ] RX-internal-infra-T04：有真实实现后补充相应 HTTP/消息/客户端子包的 SDD 与必要适配测试。
 
 ## 完成与验证记录
 

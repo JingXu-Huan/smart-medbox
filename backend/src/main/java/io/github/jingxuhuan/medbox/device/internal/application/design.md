@@ -25,7 +25,7 @@
 
 ## 事务、幂等和失败
 
-绑定与撤销审计原子提交；DeviceCommandQueue 必须加入发布方同一事务。Broker IO 在提交后执行；发布与更新 published_at 之间允许重试，靠稳定 ID 去重。
+绑定、历史归属及凭据撤销同事务提交；操作日志在提交后输出；DeviceCommandQueue 必须加入发布方同一事务。Broker IO 在提交后执行；发布与更新 published_at 之间允许重试，靠稳定 ID 去重。
 
 - 回调当前始终 deny；凭据与 ACL 完成前不能开放 allow。
 - 过期命令不发布；失败重试不能改变 ID、版本或内容。

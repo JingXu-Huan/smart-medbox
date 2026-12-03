@@ -11,13 +11,13 @@
 ## 模块任务与追溯
 
 - [ ] EVT-T01：确定入账确认通道前保留事件，不把 PUBACK 当删除依据。
-  - 负责：设计、infrastructure；规格：EVT-R05；验收：EVT-AC01、EVT-AC02。
+  - 负责：设计、infra；规格：EVT-R05；验收：EVT-AC01、EVT-AC02。
   - 完成依据：实际修改路径与行为说明；验证状态另记。
 - [ ] EVT-T02：定义规范化信封、任务结果、确认与修订 DTO，以及稳定错误语义。
   - 负责：external、domain；规格：EVT-R01、EVT-R03、EVT-R04；验收：EVT-AC03。
   - 完成依据：实际修改路径与行为说明；验证状态另记。
 - [ ] EVT-T03：补齐确认/投影/告警迁移和消息、任务两级幂等。
-  - 负责：domain、infrastructure；规格：EVT-R02、EVT-R04；验收：EVT-AC01、EVT-AC03。
+  - 负责：domain、infra；规格：EVT-R02、EVT-R04；验收：EVT-AC01、EVT-AC03。
   - 完成依据：实际修改路径与行为说明；验证状态另记。
 - [ ] EVT-T04：实现同事务库存协调、历史归属与更正重算，再实现异常判定和通知登记。
   - 负责：application、inventory.external、notification.external；规格：EVT-R03、EVT-R04、EVT-R05；验收：EVT-AC01、EVT-AC02、EVT-AC03。
@@ -62,19 +62,19 @@
 
 - [ ] EVT-internal-domain-T01：定义上述用例真正需要的聚合、值对象与构造约束。
 - [ ] EVT-internal-domain-T02：将 EVT 规则落实到创建、状态转换和更正方法，防止绕过。
-- [ ] EVT-internal-domain-T03：仅为领域需要的数据访问定义端口，实现在 infrastructure。
+- [ ] EVT-internal-domain-T03：仅为领域需要的数据访问定义端口，实现在 infra。
 - [ ] EVT-internal-domain-T04：设计边界条件验证，准备推送时按仓库规约执行必要测试。
 
-## medbox.event.internal.infrastructure
+## medbox.event.internal.infra
 
-<a id="medbox-event-internal-infrastructure"></a>
+<a id="medbox-event-internal-infra"></a>
 
-负责包：[medbox.event.internal.infrastructure](internal/infrastructure/design.md)。关联规格：[EVT 需求](requirements.md)；验收：[本包验收](acceptance.md#medbox-event-internal-infrastructure)。
+负责包：[medbox.event.internal.infra](internal/infra/design.md)。关联规格：[EVT 需求](requirements.md)；验收：[本包验收](acceptance.md#medbox-event-internal-infra)。
 
-- [ ] EVT-internal-infrastructure-T01：对照端口列出真实数据/外部客户端需求，细化 schema、索引与失败转换。
-- [ ] EVT-internal-infrastructure-T02：接入应用层既定事务，验证唯一约束和并发失败不会产生部分业务写入。
-- [ ] EVT-internal-infrastructure-T03：设置外部 IO 超时、重试和资源上限；重试沿用稳定业务标识。
-- [ ] EVT-internal-infrastructure-T04：有真实实现后补充相应 HTTP/消息/客户端子包的 SDD 与必要适配测试。
+- [ ] EVT-internal-infra-T01：对照端口列出真实数据/外部客户端需求，细化 schema、索引与失败转换。
+- [ ] EVT-internal-infra-T02：接入应用层既定事务，验证唯一约束和并发失败不会产生部分业务写入。
+- [ ] EVT-internal-infra-T03：设置外部 IO 超时、重试和资源上限；重试沿用稳定业务标识。
+- [ ] EVT-internal-infra-T04：有真实实现后补充相应 HTTP/消息/客户端子包的 SDD 与必要适配测试。
 
 ## 完成与验证记录
 

@@ -2,11 +2,13 @@ package io.github.jingxuhuan.medbox;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.FlywayException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -29,11 +31,11 @@ class DatabaseSmokeTest {
   @Test
   void foundationalMigrationsHaveBeenApplied() {
     assertEquals(
-        3,
+        4,
         jdbc.queryForObject(
             """
             select count(*) from flyway_schema_history
-            where success = true and version in ('1', '2', '3')
+            where success = true and version in ('1', '2', '3', '4')
             """,
             Integer.class));
   }
@@ -49,6 +51,18 @@ class DatabaseSmokeTest {
             join pg_namespace namespace on namespace.oid = constraint_record.connamespace
             where constraint_record.contype = 'f'
               and namespace.nspname = current_schema()
+            """,
+            Integer.class));
+  }
+
+  @Test
+  void businessSchemaHasNoDatabaseLogTable() {
+    assertEquals(
+        0,
+        jdbc.queryForObject(
+            """
+            select count(*) from pg_tables
+            where schemaname = current_schema() and tablename = 'audit_log'
             """,
             Integer.class));
   }
@@ -172,20 +186,14 @@ class DatabaseSmokeTest {
 
   @Test
   @Transactional(propagation = Propagation.NOT_SUPPORTED)
-  void identityMigrationPreservesLegacyProfileAndDeviceOwnership() {
+  void migrationsPreserveLegacyProfileAndDeviceOwnership() {
     // Only this isolated, randomly named test schema is created and removed.
     String schema = "identity_upgrade_" + UUID.randomUUID().toString().replace("-", "");
     UUID userId = UUID.randomUUID();
     OffsetDateTime createdAt = OffsetDateTime.parse("2025-01-01T00:00:00Z");
 
     try {
-      Flyway.configure()
-          .dataSource(Objects.requireNonNull(jdbc.getDataSource()))
-          .schemas(schema)
-          .defaultSchema(schema)
-          .target("2")
-          .load()
-          .migrate();
+      migrateTestSchema(schema, "2");
       jdbc.update(
           "insert into " + schema + ".app_user (id, display_name, created_at) values (?, ?, ?)",
           userId,
@@ -195,13 +203,7 @@ class DatabaseSmokeTest {
           "insert into " + schema + ".device (id, patient_id) values ('synthetic-upgrade-box', ?)",
           userId);
 
-      Flyway.configure()
-          .dataSource(Objects.requireNonNull(jdbc.getDataSource()))
-          .schemas(schema)
-          .defaultSchema(schema)
-          .target("3")
-          .load()
-          .migrate();
+      migrateTestSchema(schema, "4");
 
       assertEquals(
           1,
@@ -228,9 +230,67 @@ class DatabaseSmokeTest {
             0,
             jdbc.queryForObject("select count(*) from " + schema + "." + table, Integer.class));
       }
+      assertEquals(
+          0,
+          jdbc.queryForObject(
+              "select count(*) from pg_tables where schemaname = ? and tablename = 'audit_log'",
+              Integer.class,
+              schema));
     } finally {
       jdbc.execute("drop schema if exists " + schema + " cascade");
     }
+  }
+
+  @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  void removingDatabaseLogsRefusesToDiscardExistingRecords() {
+    // The migration is tested in a disposable schema, never against deployed log data.
+    String schema = "audit_upgrade_" + UUID.randomUUID().toString().replace("-", "");
+    UUID actorId = UUID.randomUUID();
+    UUID logId = UUID.randomUUID();
+
+    try {
+      migrateTestSchema(schema, "3");
+      jdbc.update(
+          "insert into " + schema + ".app_user (id, display_name) values (?, 'Synthetic actor')",
+          actorId);
+      jdbc.update(
+          """
+          insert into %s.audit_log (id, actor_id, action, target_id, source)
+          values (?, ?, 'SYNTHETIC_OPERATION', 'synthetic-target', 'TEST')
+          """.formatted(schema),
+          logId,
+          actorId);
+
+      FlywayException failure =
+          assertThrows(FlywayException.class, () -> migrateTestSchema(schema, "4"));
+      assertTrue(failure.getMessage().contains("LEGACY_AUDIT_LOG_NOT_EMPTY"));
+
+      assertEquals(
+          1,
+          jdbc.queryForObject(
+              "select count(*) from " + schema + ".audit_log where id = ? and actor_id = ?",
+              Integer.class,
+              logId,
+              actorId));
+      assertEquals(
+          0,
+          jdbc.queryForObject(
+              "select count(*) from " + schema + ".flyway_schema_history where version = '4' and success",
+              Integer.class));
+    } finally {
+      jdbc.execute("drop schema if exists " + schema + " cascade");
+    }
+  }
+
+  private void migrateTestSchema(String schema, String target) {
+    Flyway.configure()
+        .dataSource(Objects.requireNonNull(jdbc.getDataSource()))
+        .schemas(schema)
+        .defaultSchema(schema)
+        .target(target)
+        .load()
+        .migrate();
   }
 
   private UUID insertUser() {

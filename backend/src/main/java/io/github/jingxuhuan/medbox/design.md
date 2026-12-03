@@ -25,7 +25,7 @@ MedboxApplication 是 Spring Boot 启动入口，组件扫描覆盖本包及子�
 - [bootstrap](bootstrap/design.md)：框架装配。
 - [总导航](../../../../../../../README.md)：完整包文档、依赖图、事务/数据归属与未决事项。
 
-当前请求链：HTTP → 模块 infrastructure.web → external 用例 → internal.application → domain/端口。纯技术协议元数据由 device.infrastructure.mqtt 直接实现公开查询接口。
+当前请求链：HTTP → 模块 infra.web → external 用例 → internal.application → domain/端口。纯技术协议元数据由 device.infra.mqtt 直接实现公开查询接口。
 
 ## 配置与生命周期
 

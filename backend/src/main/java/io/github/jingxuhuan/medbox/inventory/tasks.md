@@ -17,7 +17,7 @@
   - 负责：external；规格：INV-R01、INV-R02、INV-R03；验收：INV-AC01、INV-AC02。
   - 完成依据：实际修改路径与行为说明；验证状态另记。
 - [ ] INV-T03：建立追加台账、确认幂等与并发余额约束。
-  - 负责：domain、infrastructure；规格：INV-R02、INV-R03、INV-R04；验收：INV-AC02、INV-AC03。
+  - 负责：domain、infra；规格：INV-R02、INV-R03、INV-R04；验收：INV-AC02、INV-AC03。
   - 完成依据：实际修改路径与行为说明；验证状态另记。
 - [ ] INV-T04：接入 event 同事务领用及更正，再为 report 提供查询。
   - 负责：application、event.external；规格：INV-R01、INV-R03、INV-R04；验收：INV-AC02、INV-AC03。
@@ -62,19 +62,19 @@
 
 - [ ] INV-internal-domain-T01：定义上述用例真正需要的聚合、值对象与构造约束。
 - [ ] INV-internal-domain-T02：将 INV 规则落实到创建、状态转换和更正方法，防止绕过。
-- [ ] INV-internal-domain-T03：仅为领域需要的数据访问定义端口，实现在 infrastructure。
+- [ ] INV-internal-domain-T03：仅为领域需要的数据访问定义端口，实现在 infra。
 - [ ] INV-internal-domain-T04：设计边界条件验证，准备推送时按仓库规约执行必要测试。
 
-## medbox.inventory.internal.infrastructure
+## medbox.inventory.internal.infra
 
-<a id="medbox-inventory-internal-infrastructure"></a>
+<a id="medbox-inventory-internal-infra"></a>
 
-负责包：[medbox.inventory.internal.infrastructure](internal/infrastructure/design.md)。关联规格：[INV 需求](requirements.md)；验收：[本包验收](acceptance.md#medbox-inventory-internal-infrastructure)。
+负责包：[medbox.inventory.internal.infra](internal/infra/design.md)。关联规格：[INV 需求](requirements.md)；验收：[本包验收](acceptance.md#medbox-inventory-internal-infra)。
 
-- [ ] INV-internal-infrastructure-T01：对照端口列出真实数据/外部客户端需求，细化 schema、索引与失败转换。
-- [ ] INV-internal-infrastructure-T02：接入应用层既定事务，验证唯一约束和并发失败不会产生部分业务写入。
-- [ ] INV-internal-infrastructure-T03：设置外部 IO 超时、重试和资源上限；重试沿用稳定业务标识。
-- [ ] INV-internal-infrastructure-T04：有真实实现后补充相应 HTTP/消息/客户端子包的 SDD 与必要适配测试。
+- [ ] INV-internal-infra-T01：对照端口列出真实数据/外部客户端需求，细化 schema、索引与失败转换。
+- [ ] INV-internal-infra-T02：接入应用层既定事务，验证唯一约束和并发失败不会产生部分业务写入。
+- [ ] INV-internal-infra-T03：设置外部 IO 超时、重试和资源上限；重试沿用稳定业务标识。
+- [ ] INV-internal-infra-T04：有真实实现后补充相应 HTTP/消息/客户端子包的 SDD 与必要适配测试。
 
 ## 完成与验证记录
 

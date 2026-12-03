@@ -6,7 +6,7 @@
 
 已实现 ProjectQuery、ProjectInfo、ProjectQueryService 与 GET /api/v1/project；属于只读骨架说明。
 
-已有依据：[ProjectQuery.java](external/ProjectQuery.java)、[ProjectInfo.java](external/ProjectInfo.java)、[ProjectQueryService.java](internal/application/ProjectQueryService.java)、[ProjectController.java](internal/infrastructure/web/ProjectController.java)、[ModuleWiringTest.java](../../../../../../../test/java/io/github/jingxuhuan/medbox/ModuleWiringTest.java)
+已有依据：[ProjectQuery.java](external/ProjectQuery.java)、[ProjectInfo.java](external/ProjectInfo.java)、[ProjectQueryService.java](internal/application/ProjectQueryService.java)、[ProjectController.java](internal/infra/web/ProjectController.java)、[ModuleWiringTest.java](../../../../../../../test/java/io/github/jingxuhuan/medbox/ModuleWiringTest.java)
 
 本文件的“已实现”以当前源码为准；未实现契约的名称和模型是开发建议，实施时先细化输入、输出和错误语义，不视为已存在的 Java API。
 
@@ -26,7 +26,7 @@
 - PRJ-R03：通过 device.external.DeviceProtocolQuery 获取主题模板，不访问 MqttTopics 或其枚举。
 - PRJ-R04：查询不写数据库、不连接 Broker、不调用模型；业务健康由 /actuator/health 等单独表达。
 
-## medbox.project.internal.infrastructure.web 的局部需求
+## medbox.project.internal.infra.web 的局部需求
 
 - PRJ-WEB-R01：GET /api/v1/project 为匿名只读入口。
 - PRJ-WEB-R02：Controller 只调用 ProjectQuery.getProject()，不读取设备内部实现或直接拼接主题。

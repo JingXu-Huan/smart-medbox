@@ -22,6 +22,23 @@ server:
     include-message: never
     include-stacktrace: never
 
+logging:
+  charset:
+    file: UTF-8
+  file:
+    name: ${MEDBOX_LOG_DIR:../logs/backend}/smart-medbox.log
+  structured:
+    format:
+      console: logstash
+      file: logstash
+  logback:
+    rollingpolicy:
+      file-name-pattern: ${MEDBOX_LOG_DIR:../logs/backend}/archive/smart-medbox.%d{yyyy-MM-dd,UTC}.%i.log.gz
+      max-file-size: 10MB
+      max-history: 14
+      total-size-cap: 512MB
+      clean-history-on-start: true
+
 medbox:
   agent:
     enabled: ${AGENT_ENABLED:false}

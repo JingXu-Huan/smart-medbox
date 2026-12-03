@@ -14,13 +14,13 @@
   - 负责：设计、external；规格：NTF-R02、NTF-R04；验收：NTF-AC02。
   - 完成依据：实际修改路径与行为说明；验证状态另记。
 - [ ] NTF-T02：定义通知登记、投递状态、幂等键与表结构。
-  - 负责：domain、infrastructure；规格：NTF-R01、NTF-R03；验收：NTF-AC03。
+  - 负责：domain、infra；规格：NTF-R01、NTF-R03；验收：NTF-AC03。
   - 完成依据：实际修改路径与行为说明；验证状态另记。
 - [ ] NTF-T03：实现提交后领取、授权复核和渠道适配。
-  - 负责：application、infrastructure；规格：NTF-R02、NTF-R03；验收：NTF-AC01、NTF-AC02。
+  - 负责：application、infra；规格：NTF-R02、NTF-R03；验收：NTF-AC01、NTF-AC02。
   - 完成依据：实际修改路径与行为说明；验证状态另记。
 - [ ] NTF-T04：实现受限重试、未知结果对账与投递查询。
-  - 负责：application、infrastructure；规格：NTF-R01、NTF-R02、NTF-R03；验收：NTF-AC02、NTF-AC03。
+  - 负责：application、infra；规格：NTF-R01、NTF-R02、NTF-R03；验收：NTF-AC02、NTF-AC03。
   - 完成依据：实际修改路径与行为说明；验证状态另记。
 
 ## medbox.notification.external
@@ -62,19 +62,19 @@
 
 - [ ] NTF-internal-domain-T01：定义上述用例真正需要的聚合、值对象与构造约束。
 - [ ] NTF-internal-domain-T02：将 NTF 规则落实到创建、状态转换和更正方法，防止绕过。
-- [ ] NTF-internal-domain-T03：仅为领域需要的数据访问定义端口，实现在 infrastructure。
+- [ ] NTF-internal-domain-T03：仅为领域需要的数据访问定义端口，实现在 infra。
 - [ ] NTF-internal-domain-T04：设计边界条件验证，准备推送时按仓库规约执行必要测试。
 
-## medbox.notification.internal.infrastructure
+## medbox.notification.internal.infra
 
-<a id="medbox-notification-internal-infrastructure"></a>
+<a id="medbox-notification-internal-infra"></a>
 
-负责包：[medbox.notification.internal.infrastructure](internal/infrastructure/design.md)。关联规格：[NTF 需求](requirements.md)；验收：[本包验收](acceptance.md#medbox-notification-internal-infrastructure)。
+负责包：[medbox.notification.internal.infra](internal/infra/design.md)。关联规格：[NTF 需求](requirements.md)；验收：[本包验收](acceptance.md#medbox-notification-internal-infra)。
 
-- [ ] NTF-internal-infrastructure-T01：对照端口列出真实数据/外部客户端需求，细化 schema、索引与失败转换。
-- [ ] NTF-internal-infrastructure-T02：接入应用层既定事务，验证唯一约束和并发失败不会产生部分业务写入。
-- [ ] NTF-internal-infrastructure-T03：设置外部 IO 超时、重试和资源上限；重试沿用稳定业务标识。
-- [ ] NTF-internal-infrastructure-T04：有真实实现后补充相应 HTTP/消息/客户端子包的 SDD 与必要适配测试。
+- [ ] NTF-internal-infra-T01：对照端口列出真实数据/外部客户端需求，细化 schema、索引与失败转换。
+- [ ] NTF-internal-infra-T02：接入应用层既定事务，验证唯一约束和并发失败不会产生部分业务写入。
+- [ ] NTF-internal-infra-T03：设置外部 IO 超时、重试和资源上限；重试沿用稳定业务标识。
+- [ ] NTF-internal-infra-T04：有真实实现后补充相应 HTTP/消息/客户端子包的 SDD 与必要适配测试。
 
 ## 完成与验证记录
 

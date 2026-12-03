@@ -19,7 +19,7 @@
 - 对外结果可脱离数据库会话读取，不泄漏内部可变对象或密钥。
 - topicTemplates() 返回既定顺序的六主题，不含内部 Kind 枚举。
 
-[应用实现](internal/application/design.md) · [技术适配](internal/infrastructure/design.md) · [总导航](../../../../../../../../README.md)
+[应用实现](internal/application/design.md) · [技术适配](internal/infra/design.md) · [总导航](../../../../../../../../README.md)
 
 ## medbox.device.internal
 
@@ -41,7 +41,7 @@
 
 SC-2、SC-3；已有主题单测和 ModuleWiringTest 的回调用例，本轮未执行。
 
-[领域模型](internal/domain/design.md) · [端口实现](internal/infrastructure/design.md) · [分层协作](internal/design.md)
+[领域模型](internal/domain/design.md) · [端口实现](internal/infra/design.md) · [分层协作](internal/design.md)
 
 ## medbox.device.internal.domain
 
@@ -53,11 +53,11 @@ SC-2、SC-3；已有主题单测和 ModuleWiringTest 的回调用例，本轮未
 
 模型不暴露可变内部集合；无框架、网络或数据库环境时可判断规则。当前无已执行领域测试的证据。
 
-[用例协调](internal/application/design.md) · [基础设施](internal/infrastructure/design.md) · [总导航](../../../../../../../../README.md)
+[用例协调](internal/application/design.md) · [基础设施](internal/infra/design.md) · [总导航](../../../../../../../../README.md)
 
-## medbox.device.internal.infrastructure
+## medbox.device.internal.infra
 
-<a id="medbox-device-internal-infrastructure"></a>
+<a id="medbox-device-internal-infra"></a>
 
 - 回调当前始终 deny；凭据与 ACL 完成前不能开放 allow。
 - 过期命令不发布；失败重试不能改变 ID、版本或内容。
@@ -67,21 +67,21 @@ SC-2、SC-3；已有主题单测和 ModuleWiringTest 的回调用例，本轮未
 
 [事务协调](internal/application/design.md) · [领域端口](internal/domain/design.md) · [数据基线](../../../../../../../../../docs/data-model.md) · [总导航](../../../../../../../../README.md)
 
-## medbox.device.internal.infrastructure.mqtt
+## medbox.device.internal.infra.mqtt
 
-<a id="medbox-device-internal-infrastructure-mqtt"></a>
+<a id="medbox-device-internal-infra-mqtt"></a>
 
 - DEV-MQTT-AC01：合法 demo-box_01 构造 cmd/plan 正确，非法 ID 全部拒绝。
 - DEV-MQTT-AC02：模板顺序和目录精确为上述六项，不存在第七主题。
 - DEV-MQTT-AC03：未来投递重试不会重新分配业务 ID，PUBACK 不写为 APPLIED。
 
-[主题测试](../../../../../../../test/java/io/github/jingxuhuan/medbox/device/internal/infrastructure/mqtt/MqttTopicsTest.java)已有源码，ModuleWiringTest 间接覆盖模板；本轮未执行，客户端投递尚无验证。
+[主题测试](../../../../../../../test/java/io/github/jingxuhuan/medbox/device/internal/infra/mqtt/MqttTopicsTest.java)已有源码，ModuleWiringTest 间接覆盖模板；本轮未执行，客户端投递尚无验证。
 
-[设备规格](requirements.md) · [对外契约](external/design.md) · [父包](internal/infrastructure/design.md)
+[设备规格](requirements.md) · [对外契约](external/design.md) · [父包](internal/infra/design.md)
 
-## medbox.device.internal.infrastructure.web
+## medbox.device.internal.infra.web
 
-<a id="medbox-device-internal-infrastructure-web"></a>
+<a id="medbox-device-internal-infra-web"></a>
 
 - DEV-WEB-AC01：两个路径空 POST 或带任意凭据均不能得到 allow。
 - DEV-WEB-AC02：未来撤销凭据、换绑、访问他人 topic 或使用通配符一律拒绝。
@@ -89,7 +89,7 @@ SC-2、SC-3；已有主题单测和 ModuleWiringTest 的回调用例，本轮未
 
 现有 [ModuleWiringTest](../../../../../../../test/java/io/github/jingxuhuan/medbox/ModuleWiringTest.java)覆盖两路径当前 deny；未来 ACL/撤销场景尚未实现，本轮未执行。
 
-[设备规格](requirements.md) · [安全配置](../bootstrap/security/design.md) · [父包](internal/infrastructure/design.md)
+[设备规格](requirements.md) · [安全配置](../bootstrap/security/design.md) · [父包](internal/infra/design.md)
 
 ## 当前验证状态
 

@@ -19,6 +19,9 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-medbox}
       DB_USER: ${POSTGRES_USER:-medbox}
       DB_PASSWORD: ${POSTGRES_PASSWORD:?create .env first}
+      MEDBOX_LOG_DIR: /app/logs
+    volumes:
+      - backend-logs:/app/logs
     depends_on:
       postgres:
         condition: service_healthy
@@ -62,3 +65,4 @@ services:
 volumes:
   postgres-data:
   emqx-data:
+  backend-logs:

@@ -1,5 +1,13 @@
 # 后端开发任务
 
+## 模块内基础设施包调整（2026-12-03）
+
+- [x] SYS-T10：按 SYS-R10 / ADR-012 将 9 个功能模块的技术适配统一迁移到 internal.infra，同步主源码、同包测试、规约、设计、链接和任务/验收锚点；关联 INFRA-AC01 至 INFRA-AC03。
+  - 范围：agent、device、event、identity、inventory、notification、prescription、project、report；保留各模块 application/domain/external 与 bootstrap.security 的职责。
+  - 验证：只核对目录、Java package/import、引用及迁移前后源文件内容；按 AGENTS.md，格式化、构建和测试留到推送/PR 阶段，本轮不执行。
+  - 完成依据：9 个主源码目录与 agent/device/identity 的 3 个同包测试目录已迁移；27 个 Java 文件的包名引用及 97 份既有 Markdown 文档引用已同步，并补充 SYS-R10 / ADR-012。
+  - 2026-12-03 结构核对：108 个 Java 文件均与迁移前内容逐字节比较，除预期包名替换外无变化、无新增/丢失；包声明与目录一致，旧包目录/引用及受影响链接/锚点错误均为 0。构建、格式化和测试未执行。
+
 ## 任务执行规则
 
 先读 requirements.md、constraints.md 与 design.md，再执行可独立验收的任务。全局条目管理模块依赖，具体实现子任务以各模块 tasks.md 为准。只有实际落地后勾选任务，测试执行状态单独记录。
@@ -25,6 +33,12 @@
 - [x] SYS-T09：补齐账号/登录数据结构与其余业务实体建模基线。
   - 规格：SYS-R08、IDN-R05 至 IDN-R08；负责：identity、数据库迁移；验收：DB-AC03/04、IDN-AC04/05。
   - 完成依据：V3__identity_login_foundation.sql、docs/data-model.md、ADR-009、DatabaseSmokeTest 测试源码；本轮未执行迁移和测试，不表示登录业务已完成。
+- [x] SYS-T10：移除数据库日志设计与历史空日志表，配置独立日志目录内的 JSON 文件。
+  - 规格：SYS-R09 / ADR-010 / CONST-04、CONST-06、CONST-07；负责：数据库迁移、bootstrap 配置、各模块规格；验收：DB-AC05、LOG-AC01 至 LOG-AC03。
+  - 完成依据：V4__remove_database_audit_log.sql、application.yml、DatabaseSmokeTest 测试源码、相关事务设计；本轮未执行迁移、启动或测试。业务操作日志随用例接入，目录/轮转按 SYS-T11 配置，外部采集平台待接入。
+- [x] SYS-T11：按用户要求将日志保存到独立目录，补齐轮转、目录忽略和容器持久化/权限。
+  - 规格：SYS-R09 / ADR-010 / CONST-06；负责：application.yml、Dockerfile、compose.yaml、.gitignore、部署文档；验收：LOG-AC01、LOG-AC04。
+  - 完成依据：本地 logs/backend、MEDBOX_LOG_DIR、容器 /app/logs 与 backend-logs 卷配置；本轮未启动应用、执行轮转、构建镜像或运行测试。
 
 ## medbox
 
@@ -57,4 +71,9 @@
 
 [需求](requirements.md) · [模块设计](design.md) · [模块约束](constraints.md) · [任务](tasks.md) · [验收](acceptance.md)
 
-DatabaseSmokeTest 检查必要基础版本 V1、V2、V3 的成功记录，不约束迁移总数；包含旧资料升级和账号约束测试源码。当前数据库迁移与测试均未执行。
+DatabaseSmokeTest 检查必要基础版本 V1 至 V4 的成功记录，不约束迁移总数；包含旧资料升级、账号约束、空日志表移除与非空记录保护的测试源码。当前数据库迁移与测试均未执行。
+
+## 本轮认证接入（2026-12-02）
+
+- [x] 按 ADR-011 / IDN-T08 新增 PASSWORD 策略、注册表、独立认证事务、JDBC/HTTP 和 bootstrap.security Bearer 链源码；关联 SEC-R05 / SEC-AC05，详细实现路径见 identity/tasks.md。
+- [ ] 推送/PR 前对涉及的源文件集中格式化并执行必要轻量检查/测试；本轮未执行，完整验证交远端 CI。账号密码/事务、过滤器、PostgreSQL/HTTP 集成及 local 隔离测试源码已补，不标记为通过。

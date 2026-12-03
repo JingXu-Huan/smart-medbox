@@ -6,6 +6,7 @@ RUN mvn -B -ntp package -DskipTests
 FROM eclipse-temurin:21-jre-alpine
 RUN addgroup -S medbox && adduser -S medbox -G medbox
 WORKDIR /app
+RUN mkdir -p /app/logs && chown medbox:medbox /app/logs && chmod 750 /app/logs
 COPY --from=build /app/target/*.jar app.jar
 USER medbox
 EXPOSE 8080

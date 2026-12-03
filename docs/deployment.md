@@ -18,6 +18,26 @@ docker compose up --build -d --wait --wait-timeout 120
 
 PostgreSQL、后端和EMQX带健康检查；前端和Broker等待后端就绪后启动。`--wait`等待实际就绪，避免容器进程刚创建就被当作服务可用。
 
+## 日志
+
+后端使用独立日志输出目录，文件为逐行 Logstash JSON，控制台保留同样的日志副本，不写业务数据库。配置使用 [Spring Boot 文件日志与轮转](https://docs.spring.io/spring-boot/reference/features/logging.html)，当前未接入额外日志平台；本轮未启动验证。
+
+- 本地按 README 从 backend 目录启动时，默认写入项目根目录的 `logs/backend/smart-medbox.log`。相对路径按进程工作目录解析；从其他目录启动时，通过 `MEDBOX_LOG_DIR` 指定绝对目录。
+- Docker 内写入 `/app/logs/smart-medbox.log`，Compose 挂载独立 `backend-logs` 命名卷。镜像预建目录并交给 medbox 用户，卷首次初始化沿用目录权限，不需要以 root 运行后端。容器重建保留日志卷；`docker compose down -v` 会删除包括日志在内的命名卷，保留记录时不要使用该选项。
+- 当前文件名为 `smart-medbox.log`；按 UTC 日期或达到 10MB 归档至 `archive/smart-medbox.<日期>.<序号>.log.gz`，保留 14 天，归档总量上限 512MB，启动时检查清理。该上限针对归档，不包含当前活动日志。
+- 本地用 `Get-Content ./logs/backend/smart-medbox.log -Tail 100 -Wait` 查看（从项目根目录执行）；容器可用 `docker compose exec backend tail -n 100 /app/logs/smart-medbox.log`，控制台副本仍可通过 `docker compose logs --tail 100 backend` 查看。日志目录及压缩归档已忽略，不进入 Git。
+
+本地覆盖目录示例（在 backend 目录执行）：
+
+```powershell
+$env:MEDBOX_LOG_DIR = 'D:/Logs/smart-medbox'
+.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local"
+```
+
+操作日志字段按事件名、结果、错误码、traceId 及获准的内部 ID 白名单选择；不记录密码、令牌、凭据摘要、处方全文或供应商正文。成功操作日志在业务提交后输出，业务归属与更正历史保留在对应业务记录中。
+
+数据库升级至 V4 会移除空 audit_log；如果存在历史行，迁移以 `LEGACY_AUDIT_LOG_NOT_EMPTY` 失败并保留数据。先导出并核验历史日志、保存到数据库外的归档位置，再明确清理旧表数据并重试；迁移不会自动删除非空表。本轮未执行迁移。
+
 ## WSS 与 TLS 的后续接入
 
 正式浏览器设备连接使用 WSS（通常8084）及受信任证书，实体设备使用 MQTT over TLS（通常8883）。这些监听器在本地骨架中禁用；不得把 WS 调试端口当成 WSS。

@@ -78,6 +78,7 @@ class DevicePairingIntegrationTest {
       jdbc.update("delete from device where id = ?", deviceId);
     }
     if (managerId != null && patientId != null) {
+      jdbc.update("delete from device_binding_confirmation where actor_id = ?", managerId);
       jdbc.update("delete from guardianship where guardian_id = ?", managerId);
       jdbc.update("delete from user_role_assignment where user_id = ?", managerId);
       jdbc.update("delete from auth_session where user_id = ?", managerId);
@@ -131,7 +132,59 @@ class DevicePairingIntegrationTest {
                     .toBodilessEntity());
     assertEquals(401, unauth.getStatusCode().value());
 
-    // 4. Authenticated preview & idempotent confirm
+    // 4. Query current binding (null before bind), cancel fence, preview & idempotent confirm
+    var beforeBind =
+        client()
+            .get()
+            .uri("/api/v1/device-bindings/current?patientId=" + patientId)
+            .header("Authorization", "Bearer " + userToken)
+            .retrieve()
+            .body(JSON);
+    assertNull(beforeBind.get("binding"));
+
+    String fencedKey = UUID.randomUUID().toString();
+    var unknownConf =
+        client()
+            .get()
+            .uri("/api/v1/device-bindings/confirmations/" + fencedKey + "?patientId=" + patientId)
+            .header("Authorization", "Bearer " + userToken)
+            .retrieve()
+            .body(JSON);
+    assertEquals("UNKNOWN", unknownConf.get("status"));
+
+    var cancelledConf =
+        client()
+            .post()
+            .uri("/api/v1/device-bindings/confirmations/" + fencedKey + "/cancel")
+            .header("Authorization", "Bearer " + userToken)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(Map.of("patientId", patientId.toString()))
+            .retrieve()
+            .body(JSON);
+    assertEquals("CANCELLED", cancelledConf.get("status"));
+
+    var fencedConfirm =
+        assertThrows(
+            RestClientResponseException.class,
+            () ->
+                client()
+                    .post()
+                    .uri("/api/v1/device-bindings/confirm")
+                    .header("Authorization", "Bearer " + userToken)
+                    .header("Idempotency-Key", fencedKey)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(
+                        Map.of(
+                            "patientId",
+                            patientId.toString(),
+                            "pairingInput",
+                            qrPayload,
+                            "confirmRebind",
+                            false))
+                    .retrieve()
+                    .toBodilessEntity());
+    assertEquals(409, fencedConfirm.getStatusCode().value());
+
     var preview =
         client()
             .post()
@@ -162,6 +215,25 @@ class DevicePairingIntegrationTest {
             .retrieve()
             .body(JSON);
     assertEquals(1, ((Number) confirmed.get("bindingEpoch")).intValue());
+
+    var confStatus =
+        client()
+            .get()
+            .uri("/api/v1/device-bindings/confirmations/" + idemKey + "?patientId=" + patientId)
+            .header("Authorization", "Bearer " + userToken)
+            .retrieve()
+            .body(JSON);
+    assertEquals("SUCCEEDED", confStatus.get("status"));
+    assertNotNull(confStatus.get("binding"));
+
+    var currentAfterBind =
+        client()
+            .get()
+            .uri("/api/v1/device-bindings/current?patientId=" + patientId)
+            .header("Authorization", "Bearer " + userToken)
+            .retrieve()
+            .body(JSON);
+    assertNotNull(currentAfterBind.get("binding"));
 
     // 5. Device claims JWT (and can serially retry on lost response), gets WS ticket & refreshes
     var claimed =

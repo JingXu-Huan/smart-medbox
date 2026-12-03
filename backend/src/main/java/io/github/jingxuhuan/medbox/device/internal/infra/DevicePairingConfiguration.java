@@ -13,6 +13,7 @@ import java.util.Base64;
 import java.util.Deque;
 import java.util.HexFormat;
 import java.util.concurrent.ConcurrentHashMap;
+import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -24,6 +25,7 @@ import tools.jackson.databind.ObjectMapper;
 
 @Configuration
 @Profile("!local")
+@MapperScan("io.github.jingxuhuan.medbox.device.internal.infra.persistence")
 @EnableConfigurationProperties(DeviceJwtProperties.class)
 class DevicePairingConfiguration {
   private static final SecureRandom RANDOM = new SecureRandom();

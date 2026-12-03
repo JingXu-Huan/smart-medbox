@@ -7,6 +7,14 @@ spring:
     password: ${DB_PASSWORD:}
   flyway:
     enabled: true
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    jdbc-type-for-null: other
+  global-config:
+    banner: false
+    db-config:
+      id-type: input
 management:
   endpoints:
     web:

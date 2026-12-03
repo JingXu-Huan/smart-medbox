@@ -3,10 +3,13 @@ package io.github.jingxuhuan.medbox.device.internal.application;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import io.github.jingxuhuan.medbox.device.internal.domain.ConfirmationStatus;
 import io.github.jingxuhuan.medbox.device.internal.domain.ConflictType;
+import io.github.jingxuhuan.medbox.device.internal.domain.DeviceConnectionStatus;
 import io.github.jingxuhuan.medbox.device.internal.domain.DeviceKind;
 import io.github.jingxuhuan.medbox.device.internal.domain.DevicePairingException;
 import io.github.jingxuhuan.medbox.device.internal.domain.DevicePairingException.Code;
+import io.github.jingxuhuan.medbox.device.internal.domain.DeviceRecords.BindingConfirmationRecord;
 import io.github.jingxuhuan.medbox.device.internal.domain.DeviceRecords.DeviceAuthSessionRecord;
 import io.github.jingxuhuan.medbox.device.internal.domain.DeviceRecords.DeviceBindingRecord;
 import io.github.jingxuhuan.medbox.device.internal.domain.DeviceRecords.DeviceRecord;
@@ -24,12 +27,15 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
 import org.springframework.transaction.support.DefaultTransactionStatus;
@@ -96,13 +102,19 @@ class DevicePairingServiceTest {
               }
 
               @Override
-              protected void doBegin(Object transaction, TransactionDefinition definition) {}
+              protected void doBegin(Object transaction, TransactionDefinition definition) {
+                store.beginTransaction();
+              }
 
               @Override
-              protected void doCommit(DefaultTransactionStatus status) {}
+              protected void doCommit(DefaultTransactionStatus status) {
+                store.commitTransaction();
+              }
 
               @Override
-              protected void doRollback(DefaultTransactionStatus status) {}
+              protected void doRollback(DefaultTransactionStatus status) {
+                store.rollbackTransaction();
+              }
             });
     Clock mutableClock =
         new Clock() {
@@ -277,12 +289,149 @@ class DevicePairingServiceTest {
     assertEquals(Code.PAIRING_EXPIRED, expired.code());
   }
 
+  @Test
+  void currentBindingRequiresReadPermissionAndNeverFabricatesConnectionState() {
+    var svc = service();
+    UUID actorId = UUID.randomUUID();
+    UUID patientId = UUID.randomUUID();
+    var actor = new AuthenticatedActor(actorId, UUID.randomUUID(), "林女士");
+
+    // Unbound patient returns {binding: null}
+    assertNull(svc.getCurrentBinding(actor, patientId).binding());
+
+    // Bind device
+    var created = svc.createSession("vbox-10", "VIRTUAL", "MB6-V1", 6, "127.0.0.1");
+    var confirmed = svc.confirmBinding(actor, "k-cur-1", patientId, created.qrPayload(), false);
+
+    // Without live connection, connectionStatus is UNKNOWN (never guessed)
+    when(connections.connectionStatus("vbox-10", 1L)).thenReturn(DeviceConnectionStatus.UNKNOWN);
+    var unknownState = svc.getCurrentBinding(actor, patientId).binding();
+    assertNotNull(unknownState);
+    assertEquals(confirmed.bindingId(), unknownState.bindingId());
+    assertEquals("vbox-10", unknownState.deviceId());
+    assertEquals(1L, unknownState.bindingEpoch());
+    assertEquals(DeviceConnectionStatus.UNKNOWN, unknownState.connectionStatus());
+
+    // When live WebSocket verified for same epoch exists, connectionStatus is ONLINE
+    when(connections.connectionStatus("vbox-10", 1L)).thenReturn(DeviceConnectionStatus.ONLINE);
+    assertEquals(
+        DeviceConnectionStatus.ONLINE,
+        svc.getCurrentBinding(actor, patientId).binding().connectionStatus());
+
+    // Without device.read permission -> 403 ACCESS_DENIED (never disguised as null)
+    doThrow(new AuthorizationException(AuthorizationException.Code.FORBIDDEN))
+        .when(authorization)
+        .requirePatientPermission(actorId, patientId, "device.read");
+    var denied =
+        assertThrows(
+            DevicePairingException.class, () -> svc.getCurrentBinding(actor, patientId));
+    assertEquals(Code.ACCESS_DENIED, denied.code());
+  }
+
+  @Test
+  void confirmationStatusAndCancelFenceGuaranteeNoLateCommitAndNoCrossPatientLeak() {
+    var svc = service();
+    UUID actorId = UUID.randomUUID();
+    UUID otherActorId = UUID.randomUUID();
+    UUID patientA = UUID.randomUUID();
+    UUID patientB = UUID.randomUUID();
+    var actor = new AuthenticatedActor(actorId, UUID.randomUUID(), "林女士");
+    var otherActor = new AuthenticatedActor(otherActorId, UUID.randomUUID(), "他人");
+
+    // 1. Missing record returns UNKNOWN (never asserts failure)
+    var unknown = svc.getConfirmationStatus(actor, patientA, "never-seen");
+    assertEquals(ConfirmationStatus.UNKNOWN, unknown.status());
+    assertNull(unknown.binding());
+
+    // 2. Pre-emptive cancel plants durable CANCELLED fence and blocks late confirm
+    var s1 = svc.createSession("vbox-20", "VIRTUAL", "MB6-V1", 6, "127.0.0.1");
+    var cancelled1 = svc.cancelConfirmation(actor, patientA, "fence-key");
+    assertEquals(ConfirmationStatus.CANCELLED, cancelled1.status());
+    // Repeat cancel is idempotent
+    assertEquals(
+        ConfirmationStatus.CANCELLED,
+        svc.cancelConfirmation(actor, patientA, "fence-key").status());
+    assertEquals(
+        ConfirmationStatus.CANCELLED,
+        svc.getConfirmationStatus(actor, patientA, "fence-key").status());
+
+    // Late confirm with fenced key MUST fail and leave device unbound
+    var fenced =
+        assertThrows(
+            DevicePairingException.class,
+            () -> svc.confirmBinding(actor, "fence-key", patientA, s1.qrPayload(), false));
+    assertEquals(Code.CONFIRMATION_CANCELLED, fenced.code());
+    assertNull(svc.getCurrentBinding(actor, patientA).binding());
+
+    // 3. Successful confirm persists SUCCEEDED atomically; status & cancel both return SUCCEEDED + original binding
+    var confirmed = svc.confirmBinding(actor, "ok-key", patientA, s1.qrPayload(), false);
+    var statusAfter = svc.getConfirmationStatus(actor, patientA, "ok-key");
+    assertEquals(ConfirmationStatus.SUCCEEDED, statusAfter.status());
+    assertEquals(confirmed, statusAfter.binding());
+    var cancelAfter = svc.cancelConfirmation(actor, patientA, "ok-key");
+    assertEquals(ConfirmationStatus.SUCCEEDED, cancelAfter.status());
+    assertEquals(confirmed, cancelAfter.binding());
+
+    // 4. Querying/cancelling another patient with same key fails with 409 IDEMPOTENCY_CONFLICT (no leak)
+    assertEquals(
+        Code.IDEMPOTENCY_CONFLICT,
+        assertThrows(
+                DevicePairingException.class,
+                () -> svc.getConfirmationStatus(actor, patientB, "ok-key"))
+            .code());
+    assertEquals(
+        Code.IDEMPOTENCY_CONFLICT,
+        assertThrows(
+                DevicePairingException.class,
+                () -> svc.cancelConfirmation(actor, patientB, "ok-key"))
+            .code());
+    // Another actor cannot see actor's key (scoped by actorId)
+    assertEquals(
+        ConfirmationStatus.UNKNOWN,
+        svc.getConfirmationStatus(otherActor, patientA, "ok-key").status());
+
+    // 5. In-flight lock contention on cancel returns PENDING (never falsely claims CANCELLED)
+    store.tryInsertPendingConfirmation(
+        UUID.randomUUID(), actorId, "inflight-key", patientA, "a".repeat(64), now);
+    store.simulateLockContention("inflight-key");
+    assertEquals(
+        ConfirmationStatus.PENDING,
+        svc.cancelConfirmation(actor, patientA, "inflight-key").status());
+  }
+
   private static final class InMemoryPairingStore implements DevicePairingStore {
     final Map<String, DeviceRecord> devices = new HashMap<>();
     final Map<UUID, DeviceBindingRecord> bindings = new HashMap<>();
     final Map<UUID, PairingSessionRecord> pairings = new HashMap<>();
     final Map<UUID, DeviceAuthSessionRecord> authSessions = new HashMap<>();
     final Map<String, WsTicketRecord> ticketsByDigest = new HashMap<>();
+    final Map<String, BindingConfirmationRecord> confirmations = new HashMap<>();
+    final Set<String> contendedConfirmationKeys = new HashSet<>();
+    Map<String, BindingConfirmationRecord> txConfirmationSnapshot;
+
+    void beginTransaction() {
+      txConfirmationSnapshot = new HashMap<>(confirmations);
+    }
+
+    void commitTransaction() {
+      txConfirmationSnapshot = null;
+    }
+
+    void rollbackTransaction() {
+      if (txConfirmationSnapshot != null) {
+        confirmations.clear();
+        confirmations.putAll(txConfirmationSnapshot);
+        txConfirmationSnapshot = null;
+      }
+    }
+
+    void simulateLockContention(String idempotencyKey) {
+      contendedConfirmationKeys.add(idempotencyKey);
+    }
+
+    private static String confirmationKey(UUID actorId, String idempotencyKey) {
+      return actorId + "::" + idempotencyKey;
+    }
 
     int activeAuthSessionCount(String deviceId) {
       return (int)
@@ -573,6 +722,112 @@ class DevicePairingServiceTest {
               ticket.createdAt(), ticket.expiresAt(), now);
       ticketsByDigest.put(ticketDigest, consumed);
       return Optional.of(consumed);
+    }
+
+    @Override
+    public Optional<BindingConfirmationRecord> findConfirmation(
+        UUID actorId, String idempotencyKey) {
+      return Optional.ofNullable(confirmations.get(confirmationKey(actorId, idempotencyKey)));
+    }
+
+    @Override
+    public boolean tryInsertPendingConfirmation(
+        UUID id,
+        UUID actorId,
+        String idempotencyKey,
+        UUID patientId,
+        String requestFingerprint,
+        Instant now) {
+      String key = confirmationKey(actorId, idempotencyKey);
+      if (confirmations.containsKey(key)) {
+        return false;
+      }
+      confirmations.put(
+          key,
+          new BindingConfirmationRecord(
+              id,
+              actorId,
+              idempotencyKey,
+              patientId,
+              requestFingerprint,
+              ConfirmationStatus.PENDING,
+              null,
+              null,
+              null,
+              null,
+              null,
+              now,
+              now));
+      return true;
+    }
+
+    @Override
+    public boolean tryInsertCancelledConfirmation(
+        UUID id, UUID actorId, String idempotencyKey, UUID patientId, Instant now) {
+      String key = confirmationKey(actorId, idempotencyKey);
+      if (confirmations.containsKey(key)) {
+        return false;
+      }
+      confirmations.put(
+          key,
+          new BindingConfirmationRecord(
+              id,
+              actorId,
+              idempotencyKey,
+              patientId,
+              null,
+              ConfirmationStatus.CANCELLED,
+              null,
+              null,
+              null,
+              null,
+              null,
+              now,
+              now));
+      return true;
+    }
+
+    @Override
+    public Optional<BindingConfirmationRecord> lockConfirmation(
+        UUID actorId, String idempotencyKey) {
+      return findConfirmation(actorId, idempotencyKey);
+    }
+
+    @Override
+    public Optional<BindingConfirmationRecord> tryLockConfirmationNoWait(
+        UUID actorId, String idempotencyKey) {
+      if (contendedConfirmationKeys.contains(idempotencyKey)) {
+        throw new CannotAcquireLockException("Simulated FOR UPDATE NOWAIT lock contention");
+      }
+      return findConfirmation(actorId, idempotencyKey);
+    }
+
+    @Override
+    public void markConfirmationSucceeded(
+        UUID confirmationId,
+        UUID bindingId,
+        String deviceId,
+        long bindingEpoch,
+        Instant boundAt,
+        Instant now) {
+      confirmations.replaceAll(
+          (k, rec) ->
+              rec.id().equals(confirmationId) && rec.status() == ConfirmationStatus.PENDING
+                  ? new BindingConfirmationRecord(
+                      rec.id(),
+                      rec.actorId(),
+                      rec.idempotencyKey(),
+                      rec.patientId(),
+                      rec.requestFingerprint(),
+                      ConfirmationStatus.SUCCEEDED,
+                      bindingId,
+                      deviceId,
+                      bindingEpoch,
+                      boundAt,
+                      null,
+                      rec.createdAt(),
+                      now)
+                  : rec);
     }
 
     private static PairingSessionRecord copyStatus(

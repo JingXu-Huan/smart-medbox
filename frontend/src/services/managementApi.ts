@@ -160,11 +160,14 @@ export async function getCurrentBinding(token: string, patientId: string): Promi
   if (!record(result) || !("binding" in result)) throw new ContractError("当前绑定响应无效");
   if (result.binding === null) return null;
   const binding = result.binding;
-  if (!isBinding(binding) || !record(binding) ||
-      (binding.connectionStatus !== "ONLINE" && binding.connectionStatus !== "OFFLINE" && binding.connectionStatus !== "UNKNOWN")) {
+  if (!isBinding(binding) || !record(binding)) {
     throw new ContractError("当前绑定响应无效");
   }
-  return { ...binding, connectionStatus: binding.connectionStatus };
+  const connectionStatus = (binding as Record<string, unknown>).connectionStatus;
+  if (connectionStatus !== "ONLINE" && connectionStatus !== "OFFLINE" && connectionStatus !== "UNKNOWN") {
+    throw new ContractError("当前绑定响应无效");
+  }
+  return { ...binding, connectionStatus };
 }
 
 export async function getConfirmation(token: string, patientId: string, key: string, deviceId: string): Promise<ConfirmationStatus> {

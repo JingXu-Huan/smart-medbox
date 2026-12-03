@@ -36,3 +36,8 @@ ADR-011 的认证链优先级为 1，仅匹配 /api/v1/auth/**，按方法和路
 localExtractionSecurity 为优先级 0 的独立链，精确匹配 /api/v1/agent/medication-plans/extract，只允许实际 remote address 为 loopback 的 POST，并仅对该路径忽略 CSRF。local 配置绑定 127.0.0.1、forward-headers-strategy=none；默认环境不注册 Controller。不得通过反向代理公开本地入口。
 
 LocalAgentSecurityTest 以真实过滤器链验证远端/伪造转发头拒绝和本机可达；ModuleWiringTest 检查默认禁用与未知权限字段拒绝。测试源码均未执行。
+
+
+## 管理端患者接口
+
+非 local 的 Bearer 安全链增加明确的患者计划、提醒、关注事项、今日与图表路由（GET/POST），其余拒绝。SessionAuthenticationFilter 对全部新路由验证令牌，应用层逐次验证功能权限及患者归属。未执行安全测试。

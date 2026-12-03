@@ -101,3 +101,11 @@ DatabaseSmokeTest 检查必要基础版本 V1 至 V4 的成功记录，不约束
 ## 管理端登录上下文任务（IDN-R16/17）
 
 - [ ] SYS-T19：实现登录及 `/me` 上下文、管理端登录/选人门禁和受保护业务路由的逐次授权；按 identity IDN-T09–T11 与 IDN-AC14–19 追溯，现阶段仅有设计，未实现或验证。
+
+
+## 2026-12-03 管理端适配
+
+- [x] SEC-M01-T：SessionAuthenticationFilter 与 SecurityConfiguration 覆盖患者 GET/POST 明确路由；补患者路由身份清理测试源码。
+- [x] API-M01-T：bootstrap.web 统一新管理接口错误映射，设备提醒 Controller 使用局部 advice，均不查询业务表。
+
+未执行格式化、编译、测试或迁移，完整验证交给 CI。

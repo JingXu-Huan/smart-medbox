@@ -39,7 +39,8 @@ final class SessionAuthenticationFilter extends OncePerRequestFilter {
     boolean protectedPath =
         ("GET".equals(method) && "/api/v1/auth/me".equals(path))
             || ("POST".equals(method) && "/api/v1/auth/logout".equals(path))
-            || path.startsWith("/api/v1/device-bindings/");
+            || path.startsWith("/api/v1/device-bindings/")
+            || path.startsWith("/api/v1/patients/");
     if (!protectedPath) {
       chain.doFilter(request, response);
       return;

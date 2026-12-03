@@ -90,3 +90,8 @@ local profile 仍是无数据库文本提取配置，不装配认证端点。对
 ## V7 设备授权迁移
 
 [V7__device_authorization_session.sql](src/main/resources/db/migration/V7__device_authorization_session.sql) 追加 `device_auth_session` 和 `device_pairing_code` 两张表，分别记录可撤销设备会话与一次性配对码摘要；字段、约束及应用层事务责任见[数据模型](../docs/data-model.md#v7设备授权会话与配对码迁移源码未执行)。V7 不生成账号、会话、配对码或 JWT，也不自动开放设备接口。迁移源码已存在；数据库迁移、设备 JWT 鉴权、续期、配对和相关验证均尚未执行。
+
+
+## 新版管理端接口源码
+
+新增患者计划、提醒偏好、关注事项与今日/图表/库存可用状态接口及 V10/V11 迁移。保存/入队不等于设备执行，确认/库存链路尚未接入；当前前端仍需替换演示状态。完整契约、错误和验证状态见 [管理端后端对接](../docs/management-backend-api.md)。本轮未格式化、编译、测试或执行迁移。

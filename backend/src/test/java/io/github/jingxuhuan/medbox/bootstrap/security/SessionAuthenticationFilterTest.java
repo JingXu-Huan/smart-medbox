@@ -19,6 +19,24 @@ class SessionAuthenticationFilterTest {
   private final SessionAuthenticationFilter filter = new SessionAuthenticationFilter(authentication);
 
   @Test
+  void patientRoutesRequireBearerAndClearIdentityAfterUse() throws Exception {
+    String path = "/api/v1/patients/" + UUID.randomUUID() + "/plans";
+    var anonymous = new MockHttpServletRequest("GET", path);
+    anonymous.setServletPath(path);
+    var denied = new MockHttpServletResponse();
+    filter.doFilter(anonymous, denied, (req, res) -> fail("Anonymous patient access"));
+    assertEquals(401, denied.getStatus());
+    var actor = new AuthenticatedActor(UUID.randomUUID(), UUID.randomUUID(), "Synthetic");
+    when(authentication.authenticate("synthetic-token")).thenReturn(actor);
+    var request = new MockHttpServletRequest("GET", path);
+    request.setServletPath(path);
+    request.addHeader("Authorization", "Bearer synthetic-token");
+    filter.doFilter(request, new MockHttpServletResponse(), (req, res) ->
+        assertEquals(actor, SecurityContextHolder.getContext().getAuthentication().getPrincipal()));
+    assertNull(SecurityContextHolder.getContext().getAuthentication());
+  }
+
+  @Test
   void acceptsOnlyExplicitBearerAndClearsRequestIdentity() throws Exception {
     String token = "a".repeat(43);
     var actor = new AuthenticatedActor(UUID.randomUUID(), UUID.randomUUID(), "Synthetic");

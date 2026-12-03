@@ -45,7 +45,7 @@ class SecurityConfiguration {
   @Profile("!local")
   SecurityFilterChain accountAuthenticationSecurity(
       HttpSecurity http, AccountAuthentication authentication) throws Exception {
-    return http.securityMatcher("/api/v1/auth/**", "/api/v1/device-bindings/**")
+    return http.securityMatcher("/api/v1/auth/**", "/api/v1/device-bindings/**", "/api/v1/patients/**")
         .cors(Customizer.withDefaults())
         .sessionManagement(
             session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -60,6 +60,21 @@ class SecurityConfiguration {
                     .requestMatchers(HttpMethod.POST, "/api/v1/auth/login/password").permitAll()
                     .requestMatchers(HttpMethod.GET, "/api/v1/auth/me").authenticated()
                     .requestMatchers(HttpMethod.POST, "/api/v1/auth/logout").authenticated()
+                    .requestMatchers(HttpMethod.GET,
+                        "/api/v1/patients/*/plans",
+                        "/api/v1/patients/*/reminders",
+                        "/api/v1/patients/*/attention",
+                        "/api/v1/patients/*/today",
+                        "/api/v1/patients/*/charts",
+                        "/api/v1/patients/*/inventory")
+                    .authenticated()
+                    .requestMatchers(HttpMethod.POST,
+                        "/api/v1/patients/*/plans",
+                        "/api/v1/patients/*/plans/*/enabled",
+                        "/api/v1/patients/*/schedule/publish",
+                        "/api/v1/patients/*/reminders",
+                        "/api/v1/patients/*/attention/*/actions")
+                    .authenticated()
                     .requestMatchers(
                         HttpMethod.GET,
                         "/api/v1/device-bindings/current",

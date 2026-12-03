@@ -1,0 +1,70 @@
+.pair-app {
+  min-height: 100vh;
+  background: #f7f2e9;
+  color: #21483b;
+  font-family: system-ui, "Microsoft YaHei", sans-serif;
+  font-size: 16px;
+}
+.pair-app * { box-sizing: border-box; }
+.pair-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  min-height: 76px;
+  padding: 16px max(24px, calc((100vw - 1120px) / 2));
+  border-bottom: 1px solid #dcded3;
+  background: #fffdf8;
+}
+.pair-brand { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+.pair-brand > span {
+  display: grid; place-items: center; width: 38px; height: 38px;
+  border-radius: 12px; background: #21483b; color: white; font-size: 26px;
+}
+.pair-brand strong { font-size: 19px; }
+.pair-brand small { font-size: 14px; font-weight: 500; color: #68776b; }
+.pair-account { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 18px; color: #526355; }
+.pair-account button { min-height: 44px; border: 0; background: transparent; color: #21483b; text-decoration: underline; cursor: pointer; font: inherit; }
+.pair-main { width: min(100% - 40px, 860px); margin: 0 auto; padding: 46px 0 80px; }
+.pair-heading { margin-bottom: 30px; }
+.pair-heading > span, .pair-step { color: #657a68; font-size: 14px; font-weight: 700; letter-spacing: .08em; }
+.pair-heading h1 { margin: 10px 0; font-size: clamp(28px, 4vw, 38px); }
+.pair-heading p, .pair-card p { line-height: 1.65; color: #526355; }
+.pair-card { margin: 18px 0; padding: 28px; border: 1px solid #e2e5d9; border-radius: 18px; background: #fffdf8; box-shadow: 0 10px 30px #294b3910; }
+.pair-card h2 { margin: 6px 0 8px; font-size: 22px; }
+.pair-card h3 { margin: 22px 0 14px; font-size: 19px; }
+.pair-card form { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.pair-card label:not(.pair-file) { font-weight: 600; }
+.pair-card input:not([type="checkbox"]):not([type="file"]), .pair-card select, .pair-card textarea {
+  width: min(100%, 560px); min-height: 48px; padding: 12px;
+  border: 1px solid #b9c6b8; border-radius: 9px; background: white; color: #213e32; font: inherit;
+}
+.pair-card textarea { resize: vertical; overflow-wrap: anywhere; }
+.pair-card input[type="checkbox"] { width: 19px; height: 19px; vertical-align: middle; accent-color: #21483b; }
+.pair-card button, .pair-file { min-height: 46px; padding: 10px 18px; border-radius: 9px; font: inherit; font-weight: 650; cursor: pointer; }
+.pair-card button:disabled { cursor: not-allowed; opacity: .55; }
+.pair-primary { border: 1px solid #21483b; background: #21483b; color: white; }
+.pair-secondary, .pair-file { border: 1px solid #93a69a; background: #fffdf8; color: #21483b; }
+.pair-file { display: inline-flex; align-items: center; position: relative; overflow: hidden; }
+.pair-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+.pair-actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 16px 0; }
+.pair-login { max-width: 520px; }
+.pair-login form { margin-top: 18px; }
+.pair-login button { margin-top: 10px; width: 100%; }
+.pair-alert, .pair-warning { padding: 15px 18px; border: 1px solid #e4c8ba; border-radius: 10px; background: #fff1e9; color: #853c25; line-height: 1.6; }
+.pair-notice { padding: 15px 18px; border: 1px solid #afc8b7; border-radius: 10px; background: #edf7ed; line-height: 1.6; }
+.pair-warning { margin: 20px 0; }
+.pair-warning p { color: #853c25; }
+.pair-card dl { display: grid; grid-template-columns: minmax(100px, 150px) 1fr; gap: 14px; margin: 24px 0; }
+.pair-card dt { color: #647468; }
+.pair-card dd { margin: 0; font-weight: 650; overflow-wrap: anywhere; }
+.pair-fingerprint { font-size: 22px; letter-spacing: .1em; }
+.pair-camera video { display: block; width: min(100%, 560px); max-height: 320px; border-radius: 10px; background: #172c24; }
+.pair-hint { font-size: 14px; }
+.pair-app :focus-visible { outline: 3px solid #b8754f; outline-offset: 3px; }
+@media (max-width: 600px) {
+  .pair-header { align-items: flex-start; flex-direction: column; }
+  .pair-account { justify-content: flex-start; }
+  .pair-main { padding-top: 30px; }
+  .pair-card { padding: 21px; }
+}

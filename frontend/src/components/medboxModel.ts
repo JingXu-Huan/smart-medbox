@@ -1990,5 +1990,11 @@ export function createContactShadow() {
     shadow.position.set(x, 0.005, z);
     group.add(shadow);
   }
-  return group;
+  return {
+    group,
+    setOpacity(opacity: number) {
+      boxShadow.material.opacity = opacity;
+      trayShadowMat.opacity = 0.75 * opacity;
+    },
+  };
 }

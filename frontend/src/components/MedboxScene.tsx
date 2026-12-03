@@ -225,7 +225,7 @@ export function MedboxScene({
     const screenContext = screenCanvas.getContext("2d")!;
     scene.add(root);
     const contactShadow = createContactShadow();
-    scene.add(contactShadow);
+    scene.add(contactShadow.group);
     const raycaster = new THREE.Raycaster(),
       pointer = new THREE.Vector2();
     const pick = (event: PointerEvent): PickAction | null => {
@@ -377,8 +377,8 @@ export function MedboxScene({
       const keyEase = 1 - Math.exp(-30 * elapsed);
       const s = current.current.state;
       const elevation = camera.position.clone().sub(controls.target).normalize().y;
-      contactShadow.visible = elevation > 0.05;
-      contactShadow.material.opacity = THREE.MathUtils.smoothstep(elevation, 0.05, 0.35);
+      contactShadow.group.visible = elevation > 0.05;
+      contactShadow.setOpacity(THREE.MathUtils.smoothstep(elevation, 0.05, 0.35));
       const wallNowMs = Date.now();
       const binding = getBindingState(s);
       const pairing = getPairingState(s);

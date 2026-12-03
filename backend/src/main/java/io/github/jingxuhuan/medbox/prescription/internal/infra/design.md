@@ -46,3 +46,5 @@ MyBatisManagementPlanStore 只访问本模块的 management_schedule、managemen
 ## MyBatis-Plus 持久化约束（CONST-11）
 
 本模块管理端仓储统一改用 MyBatis-Plus Mapper 与参数化 SQL；继续参与调用方事务，保持行锁、冲突处理和 JSONB 转换。
+
+RX-M01-AC 的集成回归仅对 Spring AOP 代理背后的 Mockito spy 设置入队故障，不通过事务代理执行 stubbing；测试调用真实管理服务，运行时仍通过原事务代理和 PostgreSQL 验证原子回滚。

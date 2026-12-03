@@ -28,6 +28,7 @@ import io.github.jingxuhuan.medbox.testsupport.FixtureDatabase;
 import io.github.jingxuhuan.medbox.testsupport.FixtureDatabaseConfiguration;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.util.AopTestUtils;
 
 /** Uses CI PostgreSQL and real service transactions; synthetic data only. */
 @SpringBootTest(properties = "medbox.device.jwt.secret=synthetic-management-integration-secret-at-least-32-bytes")
@@ -88,14 +89,18 @@ class ManagementBackendIntegrationTest {
   }
 
   @Test void outboxFailureRollsBackPlanTasksRevisionAndIdempotencyResult() {
-    doThrow(new IllegalStateException("synthetic-outbox-failure")).when(gateway)
-        .enqueue(any(), any(), any(), any(), any());
-    assertThrows(IllegalStateException.class, () -> plans.create(patient, patient, "rollback", input(target(), "tablet", true)));
+    // Stubbing must not invoke the MANDATORY transaction interceptor on the Spring proxy.
+    DevicePlanGateway targetGateway = AopTestUtils.getUltimateTargetObject(gateway);
+    var failure = new IllegalStateException("synthetic-outbox-failure");
+    doThrow(failure).when(targetGateway).enqueue(any(), any(), any(), any(), any());
+    assertSame(failure, assertThrows(IllegalStateException.class,
+        () -> plans.create(patient, patient, "rollback", input(target(), "tablet", true))));
     assertEquals(0, count("management_schedule", "patient_id", patient));
     assertEquals(0, count("management_plan_revision", "patient_id", patient));
     assertEquals(0, count("management_plan_request", "patient_id", patient));
     assertEquals(0, count("plan_version", "patient_id", patient));
     assertEquals(0, count("plan_task", "patient_id", patient));
+    assertEquals(0, count("message_outbox", "device_id", deviceId));
   }
 
   @Test void savesWithoutBindingButNeverPublishesAnUnmappedOrUnreviewedMedicine() {

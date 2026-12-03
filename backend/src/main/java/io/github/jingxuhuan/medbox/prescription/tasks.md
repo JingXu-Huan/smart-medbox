@@ -104,3 +104,5 @@
 - [x] CONST-11-T：将管理端仓储从 JdbcTemplate 迁移到 MyBatis-Plus Mapper，保留原 SQL 语义；测试和迁移验证另记。
 
 实现源码已切换至 MyBatis-Plus Mapper；行锁与 PostgreSQL 专用语句通过参数化 Mapper 保留。未执行测试、数据库迁移或格式化。
+
+- [x] RX-M01-T-CI：修复 `prescription.internal.infra.ManagementBackendIntegrationTest` 的入队故障注入，保留生产事务代理与回滚断言；关联 RX-M01-AC，运行证据以 CI 为准。

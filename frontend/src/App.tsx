@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { useDeviceRuntime } from "./device/useDeviceRuntime";
-import { MedboxScene } from "./components/MedboxScene";
+import { MedboxScene, type ViewRequest } from "./components/MedboxScene";
 import { SlotFillPanel } from "./components/SlotFillPanel";
 import { DeviceCommPanel } from "./components/DeviceCommPanel";
 import { PairingQrOverlay } from "./components/PairingQrOverlay";
@@ -18,6 +18,9 @@ import {
 export function App() {
   const [view, setView] = useState<"model" | "concept">("model");
   const [soundOn, setSoundOn] = useState(true);
+  const [viewRequest, setViewRequest] = useState<ViewRequest>({ view: "front", revision: 0 });
+  const inspect = (view: ViewRequest["view"]) =>
+    setViewRequest((previous) => ({ view, revision: previous.revision + 1 }));
   const [fillOpen, setFillOpen] = useState(false);
   const [commOpen, setCommOpen] = useState(false);
   const [audioSignal, setAudioSignal] = useState<{
@@ -137,6 +140,8 @@ export function App() {
                   </span>
                 )}
               </button>
+              <button className="sound-toggle" type="button" onClick={() => inspect("bottom")}>查看底部</button>
+              <button className="sound-toggle" type="button" onClick={() => inspect("front")}>回到正面</button>
               <button
                 className="sound-toggle"
                 aria-pressed={soundOn}
@@ -178,6 +183,7 @@ export function App() {
                 onScreenClick={handleScreenClick}
                 soundOn={soundOn}
                 audioSignal={audioSignal}
+                viewRequest={viewRequest}
               />
               {(pairing.phase === "PAIRING_ACTIVE" ||
                 pairing.phase === "PAIRING_EXPIRED") && (

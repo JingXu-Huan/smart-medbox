@@ -93,3 +93,8 @@
 - [x] CONST-11-T：将管理端仓储从 JdbcTemplate 迁移到 MyBatis-Plus Mapper，保留原 SQL 语义；测试和迁移验证另记。
 
 实现源码已切换至 MyBatis-Plus Mapper；行锁与 PostgreSQL 专用语句通过参数化 Mapper 保留。未执行测试、数据库迁移或格式化。
+
+
+## 取药演示后续适配
+
+- [ ] 按 WebSocket v1 和 MyBatis-Plus 重建并验证隔离的模拟取药闭环；先细化 inbox、设备确认、持久化与测试环境，禁止沿用 MQTT 业务确认语义。当前仅保留需求。

@@ -9,11 +9,11 @@
 - 模块外只可使用 external 中的公开用例接口和显式 DTO。
 - 允许业务依赖：`identity.external`、`prescription.external`、`report.external`；禁止读取对方 internal、实体或私有表。
 - external 不暴露框架、仓储或内部可变对象；实现类默认包可见。
-- domain 不依赖 Spring、HTTP、MQTT、JDBC 或其他业务模块，具体适配在 infrastructure。
+- domain 不依赖 Spring、HTTP、MQTT、JDBC 或其他业务模块，具体适配在 infra。
 
 ## 事务与关键行为
 
-- 外部模型网络调用不放在长数据库事务内；取得并校验结果后，使用短事务经 prescription 保存候选与审计。查询工具不越过原模块事务与权限。
+- 外部模型网络调用不放在长数据库事务内；取得并校验结果后，需要持久化候选时，使用短事务经 prescription 保存候选及操作者/来源字段；操作日志在提交后输出。查询工具不越过原模块事务与权限。
 - 超时、配额、无效 JSON/schema：明确失败，保留人工输入和直接查询入口。
 - AI 输出只作待人工核对候选；工具逐次鉴权，拒绝任意 SQL、代码执行和未知工具。
 

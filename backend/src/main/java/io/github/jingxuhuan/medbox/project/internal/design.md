@@ -18,7 +18,7 @@
 | --- | --- | --- |
 | [application](application/design.md) | 用例编排、权限、事务 | 本模块 external/domain、其他模块 external；不依赖具体适配器 |
 | [domain](domain/design.md) | 模型、不变量与仓储等端口 | JDK 与本模块领域类型；不依赖框架或其他业务模块 |
-| [infrastructure](infrastructure/design.md) | 持久化、IO 与协议适配 | 实现本模块端口；入口调用用例接口，不承载业务规则 |
+| [infra](infra/design.md) | 持久化、IO 与协议适配 | 实现本模块端口；入口调用用例接口，不承载业务规则 |
 
 现有 ProjectQueryService 实现 ProjectQuery，ProjectController 仅依赖公开用例；domain 暂无业务模型。
 

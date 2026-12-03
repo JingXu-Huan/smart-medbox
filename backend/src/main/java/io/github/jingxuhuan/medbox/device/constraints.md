@@ -9,11 +9,11 @@
 - 模块外只可使用 external 中的公开用例接口和显式 DTO。
 - 允许业务依赖：`identity.external`；禁止读取对方 internal、实体或私有表。
 - external 不暴露框架、仓储或内部可变对象；实现类默认包可见。
-- domain 不依赖 Spring、HTTP、MQTT、JDBC 或其他业务模块，具体适配在 infrastructure。
+- domain 不依赖 Spring、HTTP、MQTT、JDBC 或其他业务模块，具体适配在 infra。
 
 ## 事务与关键行为
 
-- 绑定与撤销审计原子提交；DeviceCommandQueue 必须加入发布方同一事务。Broker IO 在提交后执行；发布与更新 published_at 之间允许重试，靠稳定 ID 去重。
+- 绑定、历史归属及凭据撤销同事务提交；操作日志在提交后输出；DeviceCommandQueue 必须加入发布方同一事务。Broker IO 在提交后执行；发布与更新 published_at 之间允许重试，靠稳定 ID 去重。
 - 回调当前始终 deny；凭据与 ACL 完成前不能开放 allow。
 - MQTT 只保留六主题；凭据与 ACL 尚未实现，回调必须默认拒绝。
 

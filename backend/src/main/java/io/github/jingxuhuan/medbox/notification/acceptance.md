@@ -19,7 +19,7 @@
 - 对外结果可脱离数据库会话读取，不泄漏内部可变对象或密钥。
 - 未实现接口不返回演示成功，也不标记为已完成。
 
-[应用实现](internal/application/design.md) · [技术适配](internal/infrastructure/design.md) · [总导航](../../../../../../../../README.md)
+[应用实现](internal/application/design.md) · [技术适配](internal/infra/design.md) · [总导航](../../../../../../../../README.md)
 
 ## medbox.notification.internal
 
@@ -41,7 +41,7 @@
 
 SC-4、SC-5；当前没有通知渠道联调或投递测试。
 
-[领域模型](internal/domain/design.md) · [端口实现](internal/infrastructure/design.md) · [分层协作](internal/design.md)
+[领域模型](internal/domain/design.md) · [端口实现](internal/infra/design.md) · [分层协作](internal/design.md)
 
 ## medbox.notification.internal.domain
 
@@ -53,11 +53,11 @@ SC-4、SC-5；当前没有通知渠道联调或投递测试。
 
 模型不暴露可变内部集合；无框架、网络或数据库环境时可判断规则。当前无已执行领域测试的证据。
 
-[用例协调](internal/application/design.md) · [基础设施](internal/infrastructure/design.md) · [总导航](../../../../../../../../README.md)
+[用例协调](internal/application/design.md) · [基础设施](internal/infra/design.md) · [总导航](../../../../../../../../README.md)
 
-## medbox.notification.internal.infrastructure
+## medbox.notification.internal.infra
 
-<a id="medbox-notification-internal-infrastructure"></a>
+<a id="medbox-notification-internal-infra"></a>
 
 - 渠道超时/不确定结果：记录待对账或受限重试，不伪造送达。
 - 授权已撤销或接收人失效：停止敏感投递并留下原因。

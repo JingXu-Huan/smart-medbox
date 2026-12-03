@@ -21,7 +21,7 @@
 - 对外结果可脱离数据库会话读取，不泄漏内部可变对象或密钥。
 - 未实现接口不返回演示成功，也不标记为已完成。
 
-[应用实现](internal/application/design.md) · [技术适配](internal/infrastructure/design.md) · [总导航](../../../../../../../../README.md)
+[应用实现](internal/application/design.md) · [技术适配](internal/infra/design.md) · [总导航](../../../../../../../../README.md)
 
 ## medbox.agent.internal
 
@@ -43,7 +43,7 @@
 
 SC-1、SC-4；20 份合成处方与至少 16 份关键字段正确是验收目标，尚未实测。
 
-[领域模型](internal/domain/design.md) · [端口实现](internal/infrastructure/design.md) · [分层协作](internal/design.md)
+[领域模型](internal/domain/design.md) · [端口实现](internal/infra/design.md) · [分层协作](internal/design.md)
 
 ## medbox.agent.internal.domain
 
@@ -55,11 +55,11 @@ SC-1、SC-4；20 份合成处方与至少 16 份关键字段正确是验收目�
 
 模型不暴露可变内部集合；无框架、网络或数据库环境时可判断规则。当前无已执行领域测试的证据。
 
-[用例协调](internal/application/design.md) · [基础设施](internal/infrastructure/design.md) · [总导航](../../../../../../../../README.md)
+[用例协调](internal/application/design.md) · [基础设施](internal/infra/design.md) · [总导航](../../../../../../../../README.md)
 
-## medbox.agent.internal.infrastructure
+## medbox.agent.internal.infra
 
-<a id="medbox-agent-internal-infrastructure"></a>
+<a id="medbox-agent-internal-infra"></a>
 
 - 超时、配额、无效 JSON/schema：明确失败，保留人工输入和直接查询入口。
 - 提示注入、任意 SQL/代码或未知工具：拒绝执行并记录最小错误上下文。

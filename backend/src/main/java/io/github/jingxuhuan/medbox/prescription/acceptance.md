@@ -5,7 +5,7 @@
 | 编号 | 场景 | 给定 / 当 | 则 |
 | --- | --- | --- | --- |
 | RX-AC01 | 人工核对门槛 | 给定缺少单位或未经人工核对的候选字段，执行发布 | 拒绝且无新计划/outbox；模型成功响应不能替代核对。 |
-| RX-AC02 | 发布原子性 | 发布时模拟 outbox 入队失败 | 计划版本、任务和相关审计按原子要求回滚。 |
+| RX-AC02 | 发布原子性 | 发布时模拟 outbox 入队失败 | 计划版本、任务和对应操作者/来源字段按原子要求回滚；回滚只输出失败日志。 |
 | RX-AC03 | 不可变版本 | 连续发布两个版本并读取旧版本 | 旧快照保留，新版本严格递增；PUBLISHED 不被解释为 APPLIED。 |
 
 证据与测试状态：SC-1、SC-2；当前没有处方用例测试，候选字段验收使用合成处方。
@@ -19,7 +19,7 @@
 - 对外结果可脱离数据库会话读取，不泄漏内部可变对象或密钥。
 - 未实现接口不返回演示成功，也不标记为已完成。
 
-[应用实现](internal/application/design.md) · [技术适配](internal/infrastructure/design.md) · [总导航](../../../../../../../../README.md)
+[应用实现](internal/application/design.md) · [技术适配](internal/infra/design.md) · [总导航](../../../../../../../../README.md)
 
 ## medbox.prescription.internal
 
@@ -36,28 +36,28 @@
 <a id="medbox-prescription-internal-application"></a>
 
 - RX-AC01：拒绝且无新计划/outbox；模型成功响应不能替代核对。
-- RX-AC02：计划版本、任务和相关审计按原子要求回滚。
+- RX-AC02：计划版本、任务和对应操作者/来源字段按原子要求回滚；回滚只输出失败日志。
 - RX-AC03：旧快照保留，新版本严格递增；PUBLISHED 不被解释为 APPLIED。
 
 SC-1、SC-2；当前没有处方用例测试，候选字段验收使用合成处方。
 
-[领域模型](internal/domain/design.md) · [端口实现](internal/infrastructure/design.md) · [分层协作](internal/design.md)
+[领域模型](internal/domain/design.md) · [端口实现](internal/infra/design.md) · [分层协作](internal/design.md)
 
 ## medbox.prescription.internal.domain
 
 <a id="medbox-prescription-internal-domain"></a>
 
 - 拒绝且无新计划/outbox；模型成功响应不能替代核对。
-- 计划版本、任务和相关审计按原子要求回滚。
+- 计划版本、任务和对应操作者/来源字段按原子要求回滚；回滚只输出失败日志。
 - 旧快照保留，新版本严格递增；PUBLISHED 不被解释为 APPLIED。
 
 模型不暴露可变内部集合；无框架、网络或数据库环境时可判断规则。当前无已执行领域测试的证据。
 
-[用例协调](internal/application/design.md) · [基础设施](internal/infrastructure/design.md) · [总导航](../../../../../../../../README.md)
+[用例协调](internal/application/design.md) · [基础设施](internal/infra/design.md) · [总导航](../../../../../../../../README.md)
 
-## medbox.prescription.internal.infrastructure
+## medbox.prescription.internal.infra
 
-<a id="medbox-prescription-internal-infrastructure"></a>
+<a id="medbox-prescription-internal-infra"></a>
 
 - 未核对、字段缺失、非法数量/仓号/时间或绑定变化：发布失败并给出可操作原因。
 - 并发发布：乐观并发或唯一约束拒绝冲突，不能覆盖旧快照。

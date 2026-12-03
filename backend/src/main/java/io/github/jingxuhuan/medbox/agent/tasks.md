@@ -21,7 +21,7 @@
   - 负责：external、application；规格：AGT-R02、AGT-R03；验收：AGT-AC02、AGT-AC03。
   - 完成依据：实际修改路径与行为说明；验证状态另记。
 - [ ] AGT-T03：接入正式来源和授权查询，完成实际供应商兼容性联调；当前 HTTP 适配源码已经落地。
-  - 负责：infrastructure、application；规格：AGT-R02、AGT-R03、AGT-R04；验收：AGT-AC02、AGT-AC03。
+  - 负责：infra、application；规格：AGT-R02、AGT-R03、AGT-R04；验收：AGT-AC02、AGT-AC03。
   - 完成依据：实际修改路径与行为说明；验证状态另记。
 - [ ] AGT-T04：用合成处方、注入文本和撤销场景记录真实验收证据。
   - 负责：验收与测试；规格：AGT-R01、AGT-R02、AGT-R03；验收：AGT-AC01、AGT-AC02、AGT-AC03。
@@ -66,19 +66,19 @@
 
 - [ ] AGT-internal-domain-T01：定义上述用例真正需要的聚合、值对象与构造约束。
 - [ ] AGT-internal-domain-T02：将 AGT 规则落实到创建、状态转换和更正方法，防止绕过。
-- [ ] AGT-internal-domain-T03：仅为领域需要的数据访问定义端口，实现在 infrastructure。
+- [ ] AGT-internal-domain-T03：仅为领域需要的数据访问定义端口，实现在 infra。
 - [ ] AGT-internal-domain-T04：设计边界条件验证，准备推送时按仓库规约执行必要测试。
 
-## medbox.agent.internal.infrastructure
+## medbox.agent.internal.infra
 
-<a id="medbox-agent-internal-infrastructure"></a>
+<a id="medbox-agent-internal-infra"></a>
 
-负责包：[medbox.agent.internal.infrastructure](internal/infrastructure/design.md)。关联规格：[AGT 需求](requirements.md)；验收：[本包验收](acceptance.md#medbox-agent-internal-infrastructure)。
+负责包：[medbox.agent.internal.infra](internal/infra/design.md)。关联规格：[AGT 需求](requirements.md)；验收：[本包验收](acceptance.md#medbox-agent-internal-infra)。
 
-- [ ] AGT-internal-infrastructure-T01：对照端口列出真实数据/外部客户端需求，细化 schema、索引与失败转换。
-- [ ] AGT-internal-infrastructure-T02：接入应用层既定事务，验证唯一约束和并发失败不会产生部分业务写入。
-- [ ] AGT-internal-infrastructure-T03：设置外部 IO 超时、重试和资源上限；重试沿用稳定业务标识。
-- [ ] AGT-internal-infrastructure-T04：有真实实现后补充相应 HTTP/消息/客户端子包的 SDD 与必要适配测试。
+- [ ] AGT-internal-infra-T01：对照端口列出真实数据/外部客户端需求，细化 schema、索引与失败转换。
+- [ ] AGT-internal-infra-T02：接入应用层既定事务，验证唯一约束和并发失败不会产生部分业务写入。
+- [ ] AGT-internal-infra-T03：设置外部 IO 超时、重试和资源上限；重试沿用稳定业务标识。
+- [ ] AGT-internal-infra-T04：有真实实现后补充相应 HTTP/消息/客户端子包的 SDD 与必要适配测试。
 
 ## 完成与验证记录
 
@@ -86,4 +86,4 @@
 
 ## 本轮实现依据
 
-[AgentLoop](internal/application/AgentLoop.java) · [模型适配](internal/infrastructure/openai/OpenAiCompatibleModelClient.java) · [本地入口](internal/infrastructure/web/LocalExtractionController.java)。测试源码包括 AgentLoopTest、JsonCandidateCodecTest、OpenAiCompatibleModelClientTest、CandidatePlanPolicyTest、LocalAgentSecurityTest 和 ModuleWiringTest；本轮均未执行，未调用真实供应商。
+[AgentLoop](internal/application/AgentLoop.java) · [模型适配](internal/infra/openai/OpenAiCompatibleModelClient.java) · [本地入口](internal/infra/web/LocalExtractionController.java)。测试源码包括 AgentLoopTest、JsonCandidateCodecTest、OpenAiCompatibleModelClientTest、CandidatePlanPolicyTest、LocalAgentSecurityTest 和 ModuleWiringTest；本轮均未执行，未调用真实供应商。

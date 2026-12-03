@@ -19,7 +19,7 @@
 - 对外结果可脱离数据库会话读取，不泄漏内部可变对象或密钥。
 - ProjectQuery.getProject() 返回七字段 ProjectInfo，businessReady 当前为 false。
 
-[应用实现](internal/application/design.md) · [技术适配](internal/infrastructure/design.md) · [总导航](../../../../../../../../README.md)
+[应用实现](internal/application/design.md) · [技术适配](internal/infra/design.md) · [总导航](../../../../../../../../README.md)
 
 ## medbox.project.internal
 
@@ -41,7 +41,7 @@
 
 ModuleWiringTest 覆盖 HTTP 字段、六主题与装配；存在测试代码不表示已通过，本轮未执行。
 
-[领域模型](internal/domain/design.md) · [端口实现](internal/infrastructure/design.md) · [分层协作](internal/design.md)
+[领域模型](internal/domain/design.md) · [端口实现](internal/infra/design.md) · [分层协作](internal/design.md)
 
 ## medbox.project.internal.domain
 
@@ -53,11 +53,11 @@ ModuleWiringTest 覆盖 HTTP 字段、六主题与装配；存在测试代码不
 
 模型不暴露可变内部集合；无框架、网络或数据库环境时可判断规则。当前无已执行领域测试的证据。
 
-[用例协调](internal/application/design.md) · [基础设施](internal/infrastructure/design.md) · [总导航](../../../../../../../../README.md)
+[用例协调](internal/application/design.md) · [基础设施](internal/infra/design.md) · [总导航](../../../../../../../../README.md)
 
-## medbox.project.internal.infrastructure
+## medbox.project.internal.infra
 
-<a id="medbox-project-internal-infrastructure"></a>
+<a id="medbox-project-internal-infra"></a>
 
 - DeviceProtocolQuery 装配失败应暴露为配置/启动问题，不返回伪造主题。
 - 不得通过对外字段泄漏密钥、异常堆栈或未实现能力。
@@ -66,9 +66,9 @@ ModuleWiringTest 覆盖 HTTP 字段、六主题与装配；存在测试代码不
 
 [事务协调](internal/application/design.md) · [领域端口](internal/domain/design.md) · [数据基线](../../../../../../../../../docs/data-model.md) · [总导航](../../../../../../../../README.md)
 
-## medbox.project.internal.infrastructure.web
+## medbox.project.internal.infra.web
 
-<a id="medbox-project-internal-infrastructure-web"></a>
+<a id="medbox-project-internal-infra-web"></a>
 
 - PRJ-WEB-AC01：匿名 GET 返回上述七字段与恰好六主题。
 - PRJ-WEB-AC02：local profile 无数据库时仍可读取元数据。
@@ -76,7 +76,7 @@ ModuleWiringTest 覆盖 HTTP 字段、六主题与装配；存在测试代码不
 
 对应 [ModuleWiringTest](../../../../../../../test/java/io/github/jingxuhuan/medbox/ModuleWiringTest.java)已存在，本轮未执行。
 
-[模块规格](requirements.md) · [DTO 与用例](external/design.md) · [父包](internal/infrastructure/design.md)
+[模块规格](requirements.md) · [DTO 与用例](external/design.md) · [父包](internal/infra/design.md)
 
 ## 当前验证状态
 

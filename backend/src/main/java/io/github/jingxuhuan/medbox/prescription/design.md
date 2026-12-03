@@ -10,7 +10,7 @@
 
 ## 设计与依赖
 
-[对外契约](external/design.md) · [内部协作](internal/design.md) · [应用层](internal/application/design.md) · [领域层](internal/domain/design.md) · [基础设施](internal/infrastructure/design.md)
+[对外契约](external/design.md) · [内部协作](internal/design.md) · [应用层](internal/application/design.md) · [领域层](internal/domain/design.md) · [基础设施](internal/infra/design.md)
 
 允许依赖：[identity.external](../identity/external/design.md)、[device.external](../device/external/design.md)
 
@@ -19,9 +19,9 @@
 1. 鉴权并读取处方来源、候选字段和人工核对结果。
 2. 构造计划与任务，验证必填字段、数量、仓号、时间范围和时区。
 3. 发布时通过 device.external 核对当前绑定，分配并发安全的新版本。
-4. 在同一数据库事务中保存版本/审计，并调用设备模块的事务性入队契约写 outbox；网络投递在提交后进行。
+4. 在同一数据库事务中保存版本及操作者/来源字段，并调用设备模块的事务性入队契约写 outbox；网络投递在提交后进行。
 
-事务边界：发布的新版本、任务定义、审计和设备 outbox 入队加入同一事务；禁止 REQUIRES_NEW 把入队独立提交，禁止在事务内等待 Broker 回执。
+事务边界：发布的新版本、任务定义、自身操作者/来源字段和设备 outbox 入队加入同一事务；操作日志在提交后输出；禁止 REQUIRES_NEW 把入队独立提交，禁止在事务内等待 Broker 回执。
 
 ## 对外契约
 

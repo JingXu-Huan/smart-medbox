@@ -10,7 +10,7 @@
 
 ## 设计与依赖
 
-[对外契约](external/design.md) · [内部协作](internal/design.md) · [应用层](internal/application/design.md) · [领域层](internal/domain/design.md) · [基础设施](internal/infrastructure/design.md)
+[对外契约](external/design.md) · [内部协作](internal/design.md) · [应用层](internal/application/design.md) · [领域层](internal/domain/design.md) · [基础设施](internal/infra/design.md)
 
 允许依赖：[identity.external](../identity/external/design.md)
 
@@ -21,7 +21,7 @@
 3. 锁定或以原子约束写入唯一领用和相应余额投影，阈值结果反馈给事务协调方。
 4. 更正时追加冲正/调整引用；由 event 协调任务重算与告警，库存不反向调用 event。
 
-事务边界：recordConsumption 加入 event 的入账事务，不独立提交；补货/盘点与审计在本模块事务中提交。并发写入由唯一键及锁/版本控制保护。
+事务边界：recordConsumption 加入 event 的入账事务，不独立提交；补货/盘点及其操作者/来源字段在本模块事务中提交，操作日志在提交后输出。并发写入由唯一键及锁/版本控制保护。
 
 ## 对外契约
 

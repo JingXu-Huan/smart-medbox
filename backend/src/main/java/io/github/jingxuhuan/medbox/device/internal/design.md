@@ -18,9 +18,9 @@
 | --- | --- | --- |
 | [application](application/design.md) | 用例编排、权限、事务 | 本模块 external/domain、其他模块 external；不依赖具体适配器 |
 | [domain](domain/design.md) | 模型、不变量与仓储等端口 | JDK 与本模块领域类型；不依赖框架或其他业务模块 |
-| [infrastructure](infrastructure/design.md) | 持久化、IO 与协议适配 | 实现本模块端口；入口调用用例接口，不承载业务规则 |
+| [infra](infra/design.md) | 持久化、IO 与协议适配 | 实现本模块端口；入口调用用例接口，不承载业务规则 |
 
-现有协议元数据查询是纯技术适配，由 infrastructure.mqtt 实现 external.DeviceProtocolQuery；不为其增加无业务意义的应用服务或领域对象。
+现有协议元数据查询是纯技术适配，由 infra.mqtt 实现 external.DeviceProtocolQuery；不为其增加无业务意义的应用服务或领域对象。
 
 ## 用例顺序与事务
 
@@ -29,6 +29,6 @@
 3. outbox 工作器在业务事务提交后发布，重试沿用 commandId 和内容。
 4. 入站事件由 event 用例统一入账；device 通过公开契约接收经关联校验的应用/连接状态变化，避免 device 与 event 的应用层互相依赖。
 
-绑定与撤销审计原子提交；DeviceCommandQueue 必须加入发布方同一事务。Broker IO 在提交后执行；发布与更新 published_at 之间允许重试，靠稳定 ID 去重。
+绑定、历史归属及凭据撤销同事务提交；操作日志在提交后输出；DeviceCommandQueue 必须加入发布方同一事务。Broker IO 在提交后执行；发布与更新 published_at 之间允许重试，靠稳定 ID 去重。
 
 失败约束：回调当前始终 deny；凭据与 ACL 完成前不能开放 allow。

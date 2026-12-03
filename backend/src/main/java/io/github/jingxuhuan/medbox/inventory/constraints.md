@@ -9,11 +9,11 @@
 - 模块外只可使用 external 中的公开用例接口和显式 DTO。
 - 允许业务依赖：`identity.external`；禁止读取对方 internal、实体或私有表。
 - external 不暴露框架、仓储或内部可变对象；实现类默认包可见。
-- domain 不依赖 Spring、HTTP、MQTT、JDBC 或其他业务模块，具体适配在 infrastructure。
+- domain 不依赖 Spring、HTTP、MQTT、JDBC 或其他业务模块，具体适配在 infra。
 
 ## 事务与关键行为
 
-- recordConsumption 加入 event 的入账事务，不独立提交；补货/盘点与审计在本模块事务中提交。并发写入由唯一键及锁/版本控制保护。
+- recordConsumption 加入 event 的入账事务，不独立提交；补货/盘点及其操作者/来源字段在本模块事务中提交，操作日志在提交后输出。并发写入由唯一键及锁/版本控制保护。
 - 重复有效确认：返回既有领用结果，不再扣减。
 - 数量、时间、身份和来源按 requirements.md 的业务规则校验，不使用演示成功代替真实用例。
 

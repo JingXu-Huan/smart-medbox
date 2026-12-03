@@ -11,7 +11,7 @@
 ## 模块任务与追溯
 
 - [ ] PRJ-T01：维护 ProjectInfo 字段与现有匿名 GET 契约。
-  - 负责：external、infrastructure.web；规格：PRJ-R01、PRJ-R02、PRJ-R03；验收：PRJ-AC01、PRJ-AC03。
+  - 负责：external、infra.web；规格：PRJ-R01、PRJ-R02、PRJ-R03；验收：PRJ-AC01、PRJ-AC03。
   - 完成依据：实际修改路径与行为说明；验证状态另记。
 - [ ] PRJ-T02：工程阶段发生真实变化时，先更新本规格和实际能力说明，再调整响应。
   - 负责：application、设计；规格：PRJ-R01、PRJ-R04；验收：PRJ-AC01。
@@ -61,27 +61,27 @@
 - [ ] PRJ-internal-domain-T01：仅在出现独立的真实业务规则时补充领域模型，不为固定说明引入空实体或仓储。
 - [ ] PRJ-internal-domain-T02：设计边界条件验证，准备推送时按仓库规约执行必要测试。
 
-## medbox.project.internal.infrastructure
+## medbox.project.internal.infra
 
-<a id="medbox-project-internal-infrastructure"></a>
+<a id="medbox-project-internal-infra"></a>
 
-负责包：[medbox.project.internal.infrastructure](internal/infrastructure/design.md)。关联规格：[PRJ 需求](requirements.md)；验收：[本包验收](acceptance.md#medbox-project-internal-infrastructure)。
+负责包：[medbox.project.internal.infra](internal/infra/design.md)。关联规格：[PRJ 需求](requirements.md)；验收：[本包验收](acceptance.md#medbox-project-internal-infra)。
 
-- [ ] PRJ-internal-infrastructure-T01：对照端口列出真实数据/外部客户端需求，细化 schema、索引与失败转换。
-- [ ] PRJ-internal-infrastructure-T02：接入应用层既定事务，验证唯一约束和并发失败不会产生部分业务写入。
-- [ ] PRJ-internal-infrastructure-T03：设置外部 IO 超时、重试和资源上限；重试沿用稳定业务标识。
-- [ ] PRJ-internal-infrastructure-T04：保持 Controller 仅调用 ProjectQuery，不增加数据库或 Broker 探测。
+- [ ] PRJ-internal-infra-T01：对照端口列出真实数据/外部客户端需求，细化 schema、索引与失败转换。
+- [ ] PRJ-internal-infra-T02：接入应用层既定事务，验证唯一约束和并发失败不会产生部分业务写入。
+- [ ] PRJ-internal-infra-T03：设置外部 IO 超时、重试和资源上限；重试沿用稳定业务标识。
+- [ ] PRJ-internal-infra-T04：保持 Controller 仅调用 ProjectQuery，不增加数据库或 Broker 探测。
 
-## medbox.project.internal.infrastructure.web
+## medbox.project.internal.infra.web
 
-<a id="medbox-project-internal-infrastructure-web"></a>
+<a id="medbox-project-internal-infra-web"></a>
 
-负责包：[medbox.project.internal.infrastructure.web](internal/infrastructure/web/design.md)。关联规格：[PRJ 需求](requirements.md)；验收：[本包验收](acceptance.md#medbox-project-internal-infrastructure-web)。
+负责包：[medbox.project.internal.infra.web](internal/infra/web/design.md)。关联规格：[PRJ 需求](requirements.md)；验收：[本包验收](acceptance.md#medbox-project-internal-infra-web)。
 
-- [ ] PRJ-internal-infrastructure-web-T01：维护匿名 GET、DTO 和真实工程状态的一致性。
-- [ ] PRJ-internal-infrastructure-web-T02：改动字段或阶段前同步 project/external 及本规格。
-- [ ] PRJ-internal-infrastructure-web-T03：保持所有业务判断和跨模块调用在用例层。
-- [ ] PRJ-internal-infrastructure-web-T04：准备推送时由 ModuleWiringTest 回归装配和 JSON。
+- [ ] PRJ-internal-infra-web-T01：维护匿名 GET、DTO 和真实工程状态的一致性。
+- [ ] PRJ-internal-infra-web-T02：改动字段或阶段前同步 project/external 及本规格。
+- [ ] PRJ-internal-infra-web-T03：保持所有业务判断和跨模块调用在用例层。
+- [ ] PRJ-internal-infra-web-T04：准备推送时由 ModuleWiringTest 回归装配和 JSON。
 
 ## 完成与验证记录
 

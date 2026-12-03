@@ -11,13 +11,13 @@
 ## 模块任务与追溯
 
 - [ ] DEV-T01：保留当前主题与拒绝式入口，先实现绑定和凭据/ACL。
-  - 负责：domain、application、infrastructure.web；规格：DEV-R01、DEV-R02、DEV-R04；验收：DEV-AC02、DEV-AC03。
+  - 负责：domain、application、infra.web；规格：DEV-R01、DEV-R02、DEV-R04；验收：DEV-AC02、DEV-AC03。
   - 完成依据：实际修改路径与行为说明；验证状态另记。
 - [ ] DEV-T02：定义命令入队、绑定查询及设备状态公开 DTO。
   - 负责：external、application；规格：DEV-R01、DEV-R02、DEV-R03；验收：DEV-AC03。
   - 完成依据：实际修改路径与行为说明；验证状态另记。
 - [ ] DEV-T03：实现事务 outbox 工作器、过期处理与并发领取。
-  - 负责：infrastructure.mqtt；规格：DEV-R03；验收：DEV-AC03。
+  - 负责：infra.mqtt；规格：DEV-R03；验收：DEV-AC03。
   - 完成依据：实际修改路径与行为说明；验证状态另记。
 - [ ] DEV-T04：由 event 入账协调应用回执/在线状态更新，完成真实协议联调。
   - 负责：application、event.external；规格：DEV-R02、DEV-R03、DEV-R04；验收：DEV-AC03。
@@ -62,41 +62,41 @@
 
 - [ ] DEV-internal-domain-T01：定义上述用例真正需要的聚合、值对象与构造约束。
 - [ ] DEV-internal-domain-T02：将 DEV 规则落实到创建、状态转换和更正方法，防止绕过。
-- [ ] DEV-internal-domain-T03：仅为领域需要的数据访问定义端口，实现在 infrastructure。
+- [ ] DEV-internal-domain-T03：仅为领域需要的数据访问定义端口，实现在 infra。
 - [ ] DEV-internal-domain-T04：设计边界条件验证，准备推送时按仓库规约执行必要测试。
 
-## medbox.device.internal.infrastructure
+## medbox.device.internal.infra
 
-<a id="medbox-device-internal-infrastructure"></a>
+<a id="medbox-device-internal-infra"></a>
 
-负责包：[medbox.device.internal.infrastructure](internal/infrastructure/design.md)。关联规格：[DEV 需求](requirements.md)；验收：[本包验收](acceptance.md#medbox-device-internal-infrastructure)。
+负责包：[medbox.device.internal.infra](internal/infra/design.md)。关联规格：[DEV 需求](requirements.md)；验收：[本包验收](acceptance.md#medbox-device-internal-infra)。
 
-- [ ] DEV-internal-infrastructure-T01：对照端口列出真实数据/外部客户端需求，细化 schema、索引与失败转换。
-- [ ] DEV-internal-infrastructure-T02：接入应用层既定事务，验证唯一约束和并发失败不会产生部分业务写入。
-- [ ] DEV-internal-infrastructure-T03：设置外部 IO 超时、重试和资源上限；重试沿用稳定业务标识。
-- [ ] DEV-internal-infrastructure-T04：保持回调默认拒绝，先完成绑定/凭据与 ACL 再开放；遵守六主题协议。
+- [ ] DEV-internal-infra-T01：对照端口列出真实数据/外部客户端需求，细化 schema、索引与失败转换。
+- [ ] DEV-internal-infra-T02：接入应用层既定事务，验证唯一约束和并发失败不会产生部分业务写入。
+- [ ] DEV-internal-infra-T03：设置外部 IO 超时、重试和资源上限；重试沿用稳定业务标识。
+- [ ] DEV-internal-infra-T04：保持回调默认拒绝，先完成绑定/凭据与 ACL 再开放；遵守六主题协议。
 
-## medbox.device.internal.infrastructure.mqtt
+## medbox.device.internal.infra.mqtt
 
-<a id="medbox-device-internal-infrastructure-mqtt"></a>
+<a id="medbox-device-internal-infra-mqtt"></a>
 
-负责包：[medbox.device.internal.infrastructure.mqtt](internal/infrastructure/mqtt/design.md)。关联规格：[DEV 需求](requirements.md)；验收：[本包验收](acceptance.md#medbox-device-internal-infrastructure-mqtt)。
+负责包：[medbox.device.internal.infra.mqtt](internal/infra/mqtt/design.md)。关联规格：[DEV 需求](requirements.md)；验收：[本包验收](acceptance.md#medbox-device-internal-infra-mqtt)。
 
-- [ ] DEV-internal-infrastructure-mqtt-T01：保持六主题与输入校验，对外继续只暴露 DeviceProtocolQuery。
-- [ ] DEV-internal-infrastructure-mqtt-T02：定义 CommandPublisher 等端口后实现 MQTT 客户端及 outbox 工作者。
-- [ ] DEV-internal-infrastructure-mqtt-T03：明确重连、过期、发布后进程崩溃和重复发送的恢复流程。
-- [ ] DEV-internal-infrastructure-mqtt-T04：协议变更先更新设计决策与协议、上下游 SDD，再改实现。
+- [ ] DEV-internal-infra-mqtt-T01：保持六主题与输入校验，对外继续只暴露 DeviceProtocolQuery。
+- [ ] DEV-internal-infra-mqtt-T02：定义 CommandPublisher 等端口后实现 MQTT 客户端及 outbox 工作者。
+- [ ] DEV-internal-infra-mqtt-T03：明确重连、过期、发布后进程崩溃和重复发送的恢复流程。
+- [ ] DEV-internal-infra-mqtt-T04：协议变更先更新设计决策与协议、上下游 SDD，再改实现。
 
-## medbox.device.internal.infrastructure.web
+## medbox.device.internal.infra.web
 
-<a id="medbox-device-internal-infrastructure-web"></a>
+<a id="medbox-device-internal-infra-web"></a>
 
-负责包：[medbox.device.internal.infrastructure.web](internal/infrastructure/web/design.md)。关联规格：[DEV 需求](requirements.md)；验收：[本包验收](acceptance.md#medbox-device-internal-infrastructure-web)。
+负责包：[medbox.device.internal.infra.web](internal/infra/web/design.md)。关联规格：[DEV 需求](requirements.md)；验收：[本包验收](acceptance.md#medbox-device-internal-infra-web)。
 
-- [ ] DEV-internal-infrastructure-web-T01：保留当前双路径 deny 契约。
-- [ ] DEV-internal-infrastructure-web-T02：定义凭据、绑定和 EMQX 请求 DTO/错误映射。
-- [ ] DEV-internal-infrastructure-web-T03：完成应用用例、ACL 与撤销流程后接入 Controller。
-- [ ] DEV-internal-infrastructure-web-T04：安全矩阵同步到 bootstrap.security，准备推送时执行必要回归。
+- [ ] DEV-internal-infra-web-T01：保留当前双路径 deny 契约。
+- [ ] DEV-internal-infra-web-T02：定义凭据、绑定和 EMQX 请求 DTO/错误映射。
+- [ ] DEV-internal-infra-web-T03：完成应用用例、ACL 与撤销流程后接入 Controller。
+- [ ] DEV-internal-infra-web-T04：安全矩阵同步到 bootstrap.security，准备推送时执行必要回归。
 
 ## 完成与验证记录
 

@@ -9,7 +9,7 @@
 - 模块外只可使用 external 中的公开用例接口和显式 DTO。
 - 允许业务依赖：`identity.external`、`prescription.external`、`device.external`、`event.external`、`inventory.external`；禁止读取对方 internal、实体或私有表。
 - external 不暴露框架、仓储或内部可变对象；实现类默认包可见。
-- domain 不依赖 Spring、HTTP、MQTT、JDBC 或其他业务模块，具体适配在 infrastructure。
+- domain 不依赖 Spring、HTTP、MQTT、JDBC 或其他业务模块，具体适配在 infra。
 
 ## 事务与关键行为
 

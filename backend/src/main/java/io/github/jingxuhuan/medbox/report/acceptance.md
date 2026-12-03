@@ -19,7 +19,7 @@
 - 对外结果可脱离数据库会话读取，不泄漏内部可变对象或密钥。
 - 未实现接口不返回演示成功，也不标记为已完成。
 
-[应用实现](internal/application/design.md) · [技术适配](internal/infrastructure/design.md) · [总导航](../../../../../../../../README.md)
+[应用实现](internal/application/design.md) · [技术适配](internal/infra/design.md) · [总导航](../../../../../../../../README.md)
 
 ## medbox.report.internal
 
@@ -41,7 +41,7 @@
 
 SC-4、SC-5；20 组筛选条件等数字来自验收计划，均为待验证目标。
 
-[领域模型](internal/domain/design.md) · [端口实现](internal/infrastructure/design.md) · [分层协作](internal/design.md)
+[领域模型](internal/domain/design.md) · [端口实现](internal/infra/design.md) · [分层协作](internal/design.md)
 
 ## medbox.report.internal.domain
 
@@ -53,11 +53,11 @@ SC-4、SC-5；20 组筛选条件等数字来自验收计划，均为待验证目
 
 模型不暴露可变内部集合；无框架、网络或数据库环境时可判断规则。当前无已执行领域测试的证据。
 
-[用例协调](internal/application/design.md) · [基础设施](internal/infrastructure/design.md) · [总导航](../../../../../../../../README.md)
+[用例协调](internal/application/design.md) · [基础设施](internal/infra/design.md) · [总导航](../../../../../../../../README.md)
 
-## medbox.report.internal.infrastructure
+## medbox.report.internal.infra
 
-<a id="medbox-report-internal-infrastructure"></a>
+<a id="medbox-report-internal-infra"></a>
 
 - 未授权/已撤销、非法时间区间和不支持的筛选：拒绝，不返回空成功掩盖权限错误。
 - 依赖查询失败或数据待同步：明确不完整状态，不填造零值或服药结论。

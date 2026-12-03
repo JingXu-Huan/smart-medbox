@@ -17,10 +17,10 @@
   - 负责：external；规格：RPT-R01、RPT-R02、RPT-R04；验收：RPT-AC01、RPT-AC02。
   - 完成依据：实际修改路径与行为说明；验证状态另记。
 - [ ] RPT-T03：实现授权过滤与批量跨模块聚合，接入页面和 Agent 同一路径。
-  - 负责：application、infrastructure；规格：RPT-R01、RPT-R02、RPT-R03；验收：RPT-AC01、RPT-AC02、RPT-AC03。
+  - 负责：application、infra；规格：RPT-R01、RPT-R02、RPT-R03；验收：RPT-AC01、RPT-AC02、RPT-AC03。
   - 完成依据：实际修改路径与行为说明；验证状态另记。
 - [ ] RPT-T04：实现 CSV 及一致性/撤销边界，按既定验收样本记录真实结果。
-  - 负责：infrastructure.web；规格：RPT-R01、RPT-R02、RPT-R04；验收：RPT-AC01、RPT-AC02。
+  - 负责：infra.web；规格：RPT-R01、RPT-R02、RPT-R04；验收：RPT-AC01、RPT-AC02。
   - 完成依据：实际修改路径与行为说明；验证状态另记。
 
 ## medbox.report.external
@@ -62,19 +62,19 @@
 
 - [ ] RPT-internal-domain-T01：定义上述用例真正需要的聚合、值对象与构造约束。
 - [ ] RPT-internal-domain-T02：将 RPT 规则落实到创建、状态转换和更正方法，防止绕过。
-- [ ] RPT-internal-domain-T03：仅为领域需要的数据访问定义端口，实现在 infrastructure。
+- [ ] RPT-internal-domain-T03：仅为领域需要的数据访问定义端口，实现在 infra。
 - [ ] RPT-internal-domain-T04：设计边界条件验证，准备推送时按仓库规约执行必要测试。
 
-## medbox.report.internal.infrastructure
+## medbox.report.internal.infra
 
-<a id="medbox-report-internal-infrastructure"></a>
+<a id="medbox-report-internal-infra"></a>
 
-负责包：[medbox.report.internal.infrastructure](internal/infrastructure/design.md)。关联规格：[RPT 需求](requirements.md)；验收：[本包验收](acceptance.md#medbox-report-internal-infrastructure)。
+负责包：[medbox.report.internal.infra](internal/infra/design.md)。关联规格：[RPT 需求](requirements.md)；验收：[本包验收](acceptance.md#medbox-report-internal-infra)。
 
-- [ ] RPT-internal-infrastructure-T01：对照端口列出真实数据/外部客户端需求，细化 schema、索引与失败转换。
-- [ ] RPT-internal-infrastructure-T02：接入应用层既定事务，验证唯一约束和并发失败不会产生部分业务写入。
-- [ ] RPT-internal-infrastructure-T03：设置外部 IO 超时、重试和资源上限；重试沿用稳定业务标识。
-- [ ] RPT-internal-infrastructure-T04：有真实实现后补充相应 HTTP/消息/客户端子包的 SDD 与必要适配测试。
+- [ ] RPT-internal-infra-T01：对照端口列出真实数据/外部客户端需求，细化 schema、索引与失败转换。
+- [ ] RPT-internal-infra-T02：接入应用层既定事务，验证唯一约束和并发失败不会产生部分业务写入。
+- [ ] RPT-internal-infra-T03：设置外部 IO 超时、重试和资源上限；重试沿用稳定业务标识。
+- [ ] RPT-internal-infra-T04：有真实实现后补充相应 HTTP/消息/客户端子包的 SDD 与必要适配测试。
 
 ## 完成与验证记录
 

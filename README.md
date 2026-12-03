@@ -2,7 +2,7 @@
 
 面向居家老年用药人与授权监护人的毕业设计。以六仓 Web3D 药盒验证处方核对、计划发布、设备执行、取药确认及异常追溯。
 
-当前为 **工程骨架与协议 v0.1**，包含本地六仓交互演示、只读项目 API、模块边界、数据库迁移、容器配置和 CI。登录、计划发布、MQTT 业务连接、离线补传、库存报表及 AI 尚待实现；演示操作不写入医疗或业务记录。
+当前为 **工程骨架与协议 v0.1**，包含本地六仓交互演示、只读项目 API、模块边界、数据库迁移、容器配置和 CI。本地交互不写入业务记录；可选的本机联网演示只写入合成计划和取药确认。真实账号、正式计划发布、离线补传、库存报表及 AI 尚待实现。
 
 ## 技术栈
 
@@ -28,7 +28,7 @@ npm ci
 npm run dev
 ```
 
-打开 http://localhost:5173 。默认是独立本地演示，选择药仓、打开或合盖、确认演示操作、查看产品效果图，不会自动连接 MQTT。
+打开 http://localhost:5173 。直接点击3D仓盖开合，点击盒上四键切换仓位、确认和返回，拖动旋转、滚轮缩放。六个仓盖独立操作，彩屏与灯光同步反馈；默认仅本地演示，不会自动连接MQTT。键盘1至6选仓、空格开合、上下键切换、Enter确认、Escape返回。
 
 后端（JDK 21，Maven Wrapper）：
 
@@ -39,11 +39,17 @@ cd backend
 
 `local` 为无数据库骨架配置。访问 http://localhost:8080/api/v1/project 或 `/actuator/health`。启动持久化环境参见 [部署说明](docs/deployment.md)。
 
+## 联网闭环演示
+
+可选的合成计划、到点提醒、目标仓取药确认及后台查询，见[本机运行步骤](docs/deployment.md#本机模拟取药闭环)及 [SDD 规格](docs/specs/demo-intake/spec.md)。
+
 ## 文档入口
 
+- [项目宪法与 SDD 原则](constitution.md)
 - [产品定义](PRODUCT.md) · [产品设计要求](docs/product-design.md)
 - [架构](docs/architecture.md) · [技术决策](docs/decisions.md)
 - [前端约束](docs/frontend.md) · [后端约束](docs/backend.md)
+- [后端 SDD 开发导航与各包规格](backend/README.md)
 - [六个 MQTT 主题及消息契约](docs/protocol/mqtt-v0.1.md)
 - [数据设计](docs/data-model.md) · [验证计划](docs/acceptance.md)
 - [开发路线](docs/roadmap.md) · [部署](docs/deployment.md)

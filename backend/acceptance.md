@@ -1,0 +1,59 @@
+# 后端验收与验证记录
+
+## 判定与证据
+
+模块规格使用 `模块前缀-R01` 编号，验收使用 `模块前缀-AC01`；场景写清给定、当、则。验收总基线见 [验收计划](../docs/acceptance.md)，其中样本数和时间指标均为待验证目标。
+
+| 已有测试源码 | 覆盖 | 当前文档状态 |
+| --- | --- | --- |
+| [ModuleWiringTest](src/test/java/io/github/jingxuhuan/medbox/ModuleWiringTest.java) | 项目 JSON/六主题与 MQTT 两个 deny 回调 | 已有源码，本轮未执行 |
+| [MqttTopicsTest](src/test/java/io/github/jingxuhuan/medbox/device/internal/infrastructure/mqtt/MqttTopicsTest.java) | 主题注入拒绝和设备命名空间 | 已有源码，本轮未执行 |
+| [DatabaseSmokeTest](src/test/java/io/github/jingxuhuan/medbox/DatabaseSmokeTest.java) | 有 DB_PASSWORD 时实际启动 Flyway 并检查迁移数量 | 已有源码，本轮未执行；新增迁移时需同步原本固定为 1 的断言 |
+
+实际验证后在相关任务/PR 中记录规格编号、输入、预期、实际、环境、运行命令/CI 链接和时间；不为每个空包机械增加测试。
+
+## medbox
+
+<a id="medbox"></a>
+
+- BOOT-AC01：local 配置可装配项目查询与拒绝式回调，不依赖本地数据库。
+- BOOT-AC02：默认持久化环境由 Flyway 管理迁移，不在启动类手工建表。
+- BOOT-AC03：项目查询只说明 scaffold/businessReady=false，不宣称业务闭环完成。
+
+对应测试源码为 ModuleWiringTest 与 DatabaseSmokeTest，本轮未执行。部署与 CI 的实际可用性以运行证据为准。
+
+## medbox.bootstrap
+
+<a id="medbox-bootstrap"></a>
+
+- CFG-AC01：只有既定 GET/POST 路径可穿过过滤器；其他路径拒绝。
+- CFG-AC02：HTTP 回调可调用时仍返回 deny，不能据 permitAll 宣称设备已获授权。
+- CFG-AC03：框架配置中无业务写库、真实处方或硬编码秘密。
+
+已有 HTTP 装配测试见 [ModuleWiringTest](src/test/java/io/github/jingxuhuan/medbox/ModuleWiringTest.java)，未覆盖全部安全拒绝矩阵，本轮未运行。
+
+[根包规格](src/main/java/io/github/jingxuhuan/medbox/design.md) · [总导航](README.md)
+
+## medbox.bootstrap.security
+
+<a id="medbox-bootstrap-security"></a>
+
+- SEC-AC01：匿名 GET 项目说明可读取，内容无健康记录或凭据。
+- SEC-AC02：两个 Broker POST 返回 deny；不能因过滤器 permitAll 得到业务 allow。
+- SEC-AC03：未开放路径和错误方法不会进入受保护用例；CSRF 忽略范围不扩散。
+
+现有 ModuleWiringTest 覆盖前两类路径，拒绝矩阵尚需随认证实现补充。当前未执行测试。
+
+[实现](src/main/java/io/github/jingxuhuan/medbox/bootstrap/security/SecurityConfiguration.java) · [MQTT 回调](src/main/java/io/github/jingxuhuan/medbox/device/internal/infrastructure/web/design.md) · [身份授权规格](src/main/java/io/github/jingxuhuan/medbox/identity/requirements.md) · [总导航](README.md)
+
+## 文档链验收
+
+- DOC-AC01：每个业务模块的 requirements/design/constraints/tasks/acceptance 各有明确职责与有效入口。
+- DOC-AC02：每个有效子包有 design.md、constraints.md，可追溯到所属模块需求、任务与验收。
+- DOC-AC03：任务有规格编号、责任包和完成依据，未执行的验证保持未执行。
+
+## 后续记录格式
+
+实际执行后记录：规格/验收编号、任务、命令或 CI 链接、环境、输入、预期、实际、时间。没有运行测试时不得填写通过。
+
+[需求](requirements.md) · [模块设计](design.md) · [模块约束](constraints.md) · [任务](tasks.md) · [验收](acceptance.md)

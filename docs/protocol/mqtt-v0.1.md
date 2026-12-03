@@ -94,3 +94,7 @@
 
 - [OASIS MQTT Version 5.0 标准](https://docs.oasis-open.org/mqtt/mqtt/v5.0/os/mqtt-v5.0-os.html)：QoS、保留消息、遗嘱、过期及会话。
 - [EMQX 认证](https://docs.emqx.com/en/emqx/latest/guides/access-control/authn/authn.html)与[授权](https://docs.emqx.com/en/emqx/latest/guides/access-control/authz/http.html)。
+
+## 合成闭环子集
+
+显式启用 `demo` 时，仅连接固定模拟身份并使用 `cmd/plan`、`event/ack`、`event/intake` 三个现有主题。未改变正式协议，不新增主题。其余主题、离线补传、计划拒绝原因回执和正式业务确认通道不属此切片。服务端继续等待设备 APPLIED，Broker PUBACK 只记录传输层接收；后台查询以取药记录表为准。

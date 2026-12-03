@@ -17,8 +17,10 @@ class DatabaseSmokeTest {
   @Test
   void databaseMigrationHasBeenApplied() {
     assertEquals(
-        1,
+        2,
         jdbc.queryForObject(
-            "select count(*) from flyway_schema_history where success = true", Integer.class));
+            "select count(*) from flyway_schema_history where success = true and version in ('1',"
+                + " '2')",
+            Integer.class));
   }
 }

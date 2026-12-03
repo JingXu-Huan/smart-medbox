@@ -84,6 +84,18 @@ class SessionAuthenticationFilterTest {
     assertFalse(response.getContentAsString().contains(token));
   }
 
+  @Test
+  void deviceBindingPathsRequireExplicitBearerSession() throws Exception {
+    var req = new MockHttpServletRequest("POST", "/api/v1/device-bindings/preview");
+    req.setServletPath("/api/v1/device-bindings/preview");
+    var res = new MockHttpServletResponse();
+
+    filter.doFilter(req, res, (r, s) -> fail("Unauthenticated binding preview must fail closed"));
+    assertEquals(401, res.getStatus());
+    assertTrue(res.getContentAsString().contains("INVALID_SESSION"));
+    verifyNoInteractions(authentication);
+  }
+
   private MockHttpServletRequest request() {
     var request = new MockHttpServletRequest("GET", "/api/v1/auth/me");
     request.setServletPath("/api/v1/auth/me");

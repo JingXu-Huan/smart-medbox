@@ -65,7 +65,7 @@ SDD 在本项目指 Spec-Driven Development（规格驱动开发）。AI 先读�
 
 ## 账号密码登录与会话
 
-本轮已有实现源码，未执行格式化、构建、测试或迁移。使用默认数据库配置（非 local）并应用既有 V1–V4 后提供三个接口：
+本轮已有实现源码，未执行格式化、构建、测试或迁移。使用默认数据库配置（非 local）时，Flyway 会按版本执行当前仓库中的迁移；V1–V7 及 V4 的历史日志保护见[数据库迁移说明](../docs/deployment.md#数据库迁移)。账号密码登录源码定义三个接口：
 
 | 方法/路径 | 输入/输出 |
 | --- | --- |
@@ -86,3 +86,7 @@ local profile 仍是无数据库文本提取配置，不装配认证端点。对
 ## 本地文本提取 AgentLoop
 
 [候选数据结构、配置和请求示例](../docs/medication-plan-extraction.md)。仅 local/loopback 开发入口；默认关闭，提取不持久化、不审批发布。本轮已有实现与测试源码，尚未执行检查或真实供应商联调。
+
+## V7 设备授权迁移
+
+[V7__device_authorization_session.sql](src/main/resources/db/migration/V7__device_authorization_session.sql) 追加 `device_auth_session` 和 `device_pairing_code` 两张表，分别记录可撤销设备会话与一次性配对码摘要；字段、约束及应用层事务责任见[数据模型](../docs/data-model.md#v7设备授权会话与配对码迁移源码未执行)。V7 不生成账号、会话、配对码或 JWT，也不自动开放设备接口。迁移源码已存在；数据库迁移、设备 JWT 鉴权、续期、配对和相关验证均尚未执行。

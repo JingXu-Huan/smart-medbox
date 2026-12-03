@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import {
+  formatFingerprint,
   formatWeight,
+  getBindingState,
+  getPairingState,
   getUnreadGuardianMessages,
   medicineCatalog,
   slotIds,
@@ -40,6 +43,9 @@ export interface DeviceCommPanelProps {
   onMarkMessageRead: (guardianMessageId: string) => void;
   onAckNextPending: () => void;
   onClearLogs: () => void;
+  onRequestPairingOpen: () => void;
+  onSimulateBindConfirmed: () => void;
+  onUnbindDevice: () => void;
 }
 
 const STATUS_LABELS: Record<WsClientSnapshot["status"], string> = {
@@ -63,7 +69,7 @@ const FAULT_OPTIONS: readonly {
 export function DeviceCommPanel(props: DeviceCommPanelProps) {
   const { state, wsSnapshot, onClose } = props;
   const [tab, setTab] = useState<CommTab>("link");
-  const [baseUrl, setBaseUrl] = useState("ws://127.0.0.1:8080");
+  const [baseUrl, setBaseUrl] = useState("");
   const [deviceId, setDeviceId] = useState(wsSnapshot.deviceId || "demo-box-01");
   const [token, setToken] = useState("");
   const [msgDraft, setMsgDraft] = useState(
@@ -156,7 +162,7 @@ export function DeviceCommPanel(props: DeviceCommPanelProps) {
               className="comm-input"
               value={baseUrl}
               onChange={(e) => setBaseUrl(e.target.value)}
-              placeholder="ws://127.0.0.1:8080"
+              placeholder="留空走同源代理，或填 ws://192.168.x.x:8080"
             />
             <div className="comm-row-2">
               <div>
@@ -443,6 +449,46 @@ export function DeviceCommPanel(props: DeviceCommPanelProps) {
                 );
               })}
             </div>
+          </section>
+
+          <section className="comm-card">
+            <div className="comm-card-head">
+              <h3>5. 扫码配对与绑定态仿真</h3>
+              <span className="comm-meta">
+                {getBindingState(state).status === "UNBOUND"
+                  ? "未绑定"
+                  : `纪元 #${getBindingState(state).bindingEpoch ?? 1}`}{" "}
+                · {formatFingerprint(getBindingState(state).deviceFingerprint)}
+              </span>
+            </div>
+            <div className="comm-actions-3">
+              <button
+                type="button"
+                className="fill-secondary"
+                onClick={props.onUnbindDevice}
+              >
+                切至未绑定态
+              </button>
+              <button
+                type="button"
+                className="comm-primary"
+                onClick={props.onRequestPairingOpen}
+              >
+                {getPairingState(state).phase === "IDLE"
+                  ? "触发配对确认"
+                  : "重开配对确认"}
+              </button>
+              <button
+                type="button"
+                className="fill-secondary"
+                onClick={props.onSimulateBindConfirmed}
+              >
+                模拟绑定成功
+              </button>
+            </div>
+            <p className="comm-hint">
+              未绑定态下可直接点击 3D 彩屏或按盒端「✓ 确认」键进入配对准备；模拟绑定成功将触发六仓暖白齐亮 1 秒与双声上行提示音。
+            </p>
           </section>
         </div>
       )}

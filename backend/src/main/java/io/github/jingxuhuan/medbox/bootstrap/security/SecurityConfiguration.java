@@ -1,16 +1,23 @@
 package io.github.jingxuhuan.medbox.bootstrap.security;
 
 import io.github.jingxuhuan.medbox.identity.external.AccountAuthentication;
+import java.util.Arrays;
+import java.util.List;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authorization.AuthorizationDecision;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 @Configuration
 class SecurityConfiguration {
@@ -36,28 +43,109 @@ class SecurityConfiguration {
   @Bean
   @Order(1)
   @Profile("!local")
-  SecurityFilterChain accountAuthenticationSecurity(HttpSecurity http,
-      AccountAuthentication authentication) throws Exception {
-    return http.securityMatcher("/api/v1/auth/**")
-        .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+  SecurityFilterChain accountAuthenticationSecurity(
+      HttpSecurity http, AccountAuthentication authentication) throws Exception {
+    return http.securityMatcher("/api/v1/auth/**", "/api/v1/device-bindings/**")
+        .cors(Customizer.withDefaults())
+        .sessionManagement(
+            session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .requestCache(cache -> cache.disable())
         .httpBasic(basic -> basic.disable())
         .formLogin(form -> form.disable())
         .logout(logout -> logout.disable())
         .csrf(csrf -> csrf.disable())
-        .authorizeHttpRequests(auth -> auth
-            .requestMatchers(HttpMethod.POST, "/api/v1/auth/login/password").permitAll()
-            .requestMatchers(HttpMethod.GET, "/api/v1/auth/me").authenticated()
-            .requestMatchers(HttpMethod.POST, "/api/v1/auth/logout").authenticated()
-            .anyRequest().denyAll())
-        .exceptionHandling(errors -> errors
-            .authenticationEntryPoint((request, response, failure) ->
-                AuthenticationErrorWriter.write(response, 401, "INVALID_SESSION"))
-            .accessDeniedHandler((request, response, failure) ->
-                AuthenticationErrorWriter.write(response, 403, "ACCESS_DENIED")))
-        .addFilterBefore(new SessionAuthenticationFilter(authentication),
+        .authorizeHttpRequests(
+            auth ->
+                auth.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                    .requestMatchers(HttpMethod.POST, "/api/v1/auth/login/password").permitAll()
+                    .requestMatchers(HttpMethod.GET, "/api/v1/auth/me").authenticated()
+                    .requestMatchers(HttpMethod.POST, "/api/v1/auth/logout").authenticated()
+                    .requestMatchers(
+                        HttpMethod.POST,
+                        "/api/v1/device-bindings/preview",
+                        "/api/v1/device-bindings/confirm",
+                        "/api/v1/device-bindings/*/unbind")
+                    .authenticated()
+                    .anyRequest()
+                    .denyAll())
+        .exceptionHandling(
+            errors ->
+                errors
+                    .authenticationEntryPoint(
+                        (request, response, failure) ->
+                            AuthenticationErrorWriter.write(response, 401, "INVALID_SESSION"))
+                    .accessDeniedHandler(
+                        (request, response, failure) ->
+                            AuthenticationErrorWriter.write(response, 403, "ACCESS_DENIED")))
+        .addFilterBefore(
+            new SessionAuthenticationFilter(authentication),
             UsernamePasswordAuthenticationFilter.class)
         .build();
+  }
+
+  @Bean
+  @Order(2)
+  @Profile("!local")
+  SecurityFilterChain devicePairingAndWsSecurity(HttpSecurity http) throws Exception {
+    return http.securityMatcher(
+            "/api/v1/device-pairing/**",
+            "/api/v1/device/ws-ticket",
+            "/api/v1/device/token/refresh",
+            "/ws/device/**")
+        .cors(Customizer.withDefaults())
+        .sessionManagement(
+            session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+        .requestCache(cache -> cache.disable())
+        .httpBasic(basic -> basic.disable())
+        .formLogin(form -> form.disable())
+        .logout(logout -> logout.disable())
+        .csrf(csrf -> csrf.disable())
+        .authorizeHttpRequests(
+            auth ->
+                auth.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                    .requestMatchers(HttpMethod.POST, "/api/v1/device-pairing/sessions").permitAll()
+                    .requestMatchers(HttpMethod.GET, "/api/v1/device-pairing/sessions/*/status")
+                    .permitAll()
+                    .requestMatchers(
+                        HttpMethod.POST,
+                        "/api/v1/device-pairing/sessions/*/cancel",
+                        "/api/v1/device-pairing/sessions/*/claim",
+                        "/api/v1/device/ws-ticket",
+                        "/api/v1/device/token/refresh")
+                    .permitAll()
+                    .requestMatchers(HttpMethod.GET, "/ws/device/*").permitAll()
+                    .anyRequest()
+                    .denyAll())
+        .build();
+  }
+
+  @Bean
+  CorsConfigurationSource corsConfigurationSource(
+      @Value("${medbox.cors.allowed-origin-patterns:}") String allowedOriginPatterns) {
+    List<String> patterns =
+        Arrays.stream(allowedOriginPatterns.split(","))
+            .map(String::trim)
+            .filter(s -> !s.isEmpty())
+            .toList();
+    var source = new UrlBasedCorsConfigurationSource();
+    if (patterns.isEmpty()) {
+      return source;
+    }
+    var config = new CorsConfiguration();
+    config.setAllowedOriginPatterns(patterns);
+    config.setAllowedMethods(List.of("GET", "POST", "OPTIONS"));
+    config.setAllowedHeaders(
+        List.of(
+            "Authorization",
+            "Content-Type",
+            "Idempotency-Key",
+            "X-Pairing-Claim",
+            "Sec-WebSocket-Protocol"));
+    config.setAllowCredentials(false);
+    config.setMaxAge(3600L);
+    source.registerCorsConfiguration("/api/v1/**", config);
+    source.registerCorsConfiguration("/ws/device/**", config);
+    return source;
   }
 
   @Bean

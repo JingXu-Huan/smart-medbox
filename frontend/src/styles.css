@@ -883,3 +883,209 @@ figcaption {
   .slot-top strong { font-size: 15px; }
   .slot-medicine { font-size: 14px; overflow-wrap: anywhere; }
 }
+
+.comm-toggle.is-unbound {
+  border-color: rgba(168, 76, 43, 0.35);
+  color: #a84c2b;
+}
+.comm-dot-unbound {
+  background: #a84c2b;
+}
+
+.pairing-overlay {
+  position: absolute;
+  top: calc(max(16px, env(safe-area-inset-top)) + 64px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  width: min(620px, calc(100vw - 32px));
+  background: rgba(255, 250, 242, 0.98);
+  border: 2px solid #21483b;
+  border-radius: 18px;
+  padding: 18px 20px;
+  box-shadow: 0 18px 44px rgba(48, 37, 24, 0.22);
+  backdrop-filter: blur(12px);
+}
+.pairing-overlay.is-rebind {
+  border-color: #a84c2b;
+}
+.pairing-overlay-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.pairing-overlay-head h2 {
+  margin: 4px 0 0;
+  font-size: 20px;
+  color: #21483b;
+}
+.pairing-overlay.is-rebind .pairing-overlay-head h2 {
+  color: #a84c2b;
+}
+.pairing-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pairing-badge-demo,
+.pairing-badge-warn {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.pairing-badge-demo {
+  background: rgba(33, 72, 59, 0.12);
+  color: #21483b;
+}
+.pairing-badge-warn {
+  background: rgba(168, 76, 43, 0.14);
+  color: #a84c2b;
+}
+.pairing-rebind-alert {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(168, 76, 43, 0.1);
+  border: 1px solid rgba(168, 76, 43, 0.3);
+  color: #8f3c1e;
+  font-size: 14px;
+  font-weight: 600;
+}
+.pairing-overlay-body {
+  display: grid;
+  grid-template-columns: 224px minmax(0, 1fr);
+  gap: 18px;
+  align-items: stretch;
+}
+.pairing-qr-frame {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #ffffff;
+  border: 1px solid rgba(33, 72, 59, 0.18);
+  border-radius: 14px;
+  padding: 8px;
+  min-height: 224px;
+}
+.pairing-qr-canvas {
+  display: block;
+  width: 208px;
+  height: 208px;
+  image-rendering: pixelated;
+}
+.pairing-qr-expired-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-align: center;
+  color: #a84c2b;
+  padding: 16px;
+}
+.pairing-qr-expired-box strong {
+  font-size: 18px;
+}
+.pairing-qr-expired-box span {
+  font-size: 13px;
+  color: #526355;
+}
+.pairing-meta-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.pairing-fp-card {
+  background: #f7f2e9;
+  border: 1px solid rgba(33, 72, 59, 0.14);
+  border-radius: 12px;
+  padding: 10px 14px;
+}
+.pairing-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: #526355;
+}
+.pairing-fp-code {
+  display: block;
+  font-family: ui-monospace, "Cascadia Code", "Segoe UI", monospace;
+  font-size: 30px;
+  line-height: 1.2;
+  letter-spacing: 0.08em;
+  color: #21483b;
+  margin: 2px 0 4px;
+}
+.pairing-device-line {
+  display: block;
+  font-size: 13px;
+  color: #526355;
+}
+.pairing-timer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: #f7f2e9;
+  border: 1px solid rgba(33, 72, 59, 0.14);
+  border-radius: 12px;
+  padding: 10px 14px;
+}
+.pairing-short-code {
+  font-family: ui-monospace, "Cascadia Code", monospace;
+  font-size: 16px;
+  font-weight: 700;
+  color: #21483b;
+}
+.pairing-countdown {
+  text-align: right;
+}
+.pairing-countdown strong {
+  font-family: ui-monospace, "Cascadia Code", "Segoe UI", monospace;
+  font-size: 24px;
+  color: #21483b;
+  font-variant-numeric: tabular-nums;
+}
+.pairing-countdown.is-urgent strong {
+  color: #a84c2b;
+}
+.pairing-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pairing-actions-row button {
+  flex: 1 1 92px;
+  min-height: 44px;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+.pairing-demo-confirm {
+  width: 100%;
+  min-height: 46px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: #21483b;
+  color: #fffaf2;
+  font-size: 14px;
+  font-weight: 600;
+}
+.pairing-footnote {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: #526355;
+}
+@media (max-width: 680px) {
+  .pairing-overlay-body {
+    grid-template-columns: 1fr;
+  }
+  .pairing-qr-frame {
+    min-height: 200px;
+  }
+}

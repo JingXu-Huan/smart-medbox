@@ -36,7 +36,7 @@
 
 - 现有 device：id、patient_id、binding_epoch、applied_plan_version、created_at。
 - 现有 message_outbox：稳定 id、device_id、topic、payload、expires_at、attempts、next_attempt_at、published_at。
-- V5 已提供历史绑定迁移源码；凭据、应用拒绝原因、连接代次/observedAt、outbox 领取与终止策略仍无完整结构。
+- V5 已提供历史绑定迁移源码，V7 提供设备授权会话和配对码摘要迁移源码；连接代次/observedAt、应用拒绝原因、outbox 领取与终止策略仍待建模。V7 未执行，不代表配对或 JWT 认证已实现。
 
 - 回调当前始终 deny；凭据与 ACL 完成前不能开放 allow。
 - 过期命令不发布；失败重试不能改变 ID、版本或内容。

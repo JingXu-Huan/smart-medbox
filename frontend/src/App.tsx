@@ -3,9 +3,13 @@ import { useDeviceRuntime } from "./device/useDeviceRuntime";
 import { MedboxScene } from "./components/MedboxScene";
 import { SlotFillPanel } from "./components/SlotFillPanel";
 import { DeviceCommPanel } from "./components/DeviceCommPanel";
+import { PairingQrOverlay } from "./components/PairingQrOverlay";
 import {
   describeSlot,
+  formatFingerprint,
   formatWeight,
+  getBindingState,
+  getPairingState,
   getUnreadGuardianMessages,
   medicineCatalog,
   type FeedbackCue,
@@ -32,6 +36,8 @@ export function App() {
   });
 
   const { state, dispatch, wsSnapshot } = runtime;
+  const binding = getBindingState(state);
+  const pairing = getPairingState(state);
   const holdingInfo =
     state.holding !== null ? medicineCatalog[state.holding] : null;
   const unreadMessages = getUnreadGuardianMessages(state);
@@ -42,6 +48,30 @@ export function App() {
       : wsSnapshot.status === "connecting" || wsSnapshot.status === "reconnecting"
         ? "WS 连接中"
         : "本地演示";
+  const pairingOpen =
+    pairing.phase === "CONFIRM_OPEN" ||
+    pairing.phase === "PAIRING_ACTIVE" ||
+    pairing.phase === "PAIRING_EXPIRED";
+
+  const handleScreenClick = useCallback(() => {
+    if (pairing.phase === "PAIRING_ACTIVE") {
+      setFillOpen(false);
+      return;
+    }
+    if (pairing.phase === "PAIRING_EXPIRED") {
+      runtime.confirmStartPairing();
+      return;
+    }
+    if (pairing.phase === "CONFIRM_OPEN" || pairing.phase === "BIND_CELEBRATING") {
+      return;
+    }
+    if (binding.status === "UNBOUND") {
+      setFillOpen(false);
+      runtime.requestPairingOpen();
+      return;
+    }
+    setFillOpen((open) => !open);
+  }, [binding.status, pairing.phase, runtime]);
 
   return (
     <div className="app">
@@ -67,6 +97,30 @@ export function App() {
           </div>
           {view === "model" && (
             <div className="top-controls" role="group" aria-label="设备控制与通信">
+              <button
+                className={`comm-toggle ${binding.status === "UNBOUND" ? "is-unbound" : ""}`}
+                aria-pressed={pairingOpen}
+                onClick={() => {
+                  setFillOpen(false);
+                  if (pairingOpen) {
+                    runtime.cancelPairing();
+                  } else {
+                    runtime.requestPairingOpen();
+                  }
+                }}
+              >
+                <span
+                  className={`comm-dot ${binding.status === "UNBOUND" ? "comm-dot-unbound" : "comm-dot-connected"}`}
+                  aria-hidden="true"
+                />
+                <span>
+                  {pairing.phase === "PAIRING_ACTIVE"
+                    ? "配对中"
+                    : binding.status === "UNBOUND"
+                      ? "未绑定 · 扫码配对"
+                      : "扫码配对"}
+                </span>
+              </button>
               <button
                 className="comm-toggle"
                 aria-pressed={commOpen}
@@ -121,11 +175,19 @@ export function App() {
               <MedboxScene
                 state={state}
                 onAction={dispatch}
-                onScreenClick={() => setFillOpen((open) => !open)}
+                onScreenClick={handleScreenClick}
                 soundOn={soundOn}
                 audioSignal={audioSignal}
               />
-              {fillOpen && (
+              {(pairing.phase === "PAIRING_ACTIVE" ||
+                pairing.phase === "PAIRING_EXPIRED") && (
+                <PairingQrOverlay
+                  state={state}
+                  onRefresh={runtime.confirmStartPairing}
+                  onCancel={runtime.cancelPairing}
+                />
+              )}
+              {fillOpen && binding.status === "BOUND" && pairing.phase === "IDLE" && (
                 <SlotFillPanel
                   state={state}
                   onAction={dispatch}
@@ -153,6 +215,15 @@ export function App() {
                   onMarkMessageRead={runtime.markMessageRead}
                   onAckNextPending={runtime.ackNextPendingLocally}
                   onClearLogs={runtime.clearLogs}
+                  onRequestPairingOpen={() => {
+                    setFillOpen(false);
+                    runtime.requestPairingOpen();
+                  }}
+                  onSimulateBindConfirmed={() => runtime.simulateBindConfirmed()}
+                  onUnbindDevice={() => {
+                    setFillOpen(false);
+                    runtime.unbindDevice();
+                  }}
                 />
               )}
             </>
@@ -167,11 +238,23 @@ export function App() {
           )}
           <p className="visual-hint" id="scene-instructions">
             {view === "model"
-              ? holdingInfo
-                ? `已拾取 ${holdingInfo.name}（${formatWeight(holdingInfo.weightGrams)}）· 点击已打开的药仓放入 · 再点托盘或按 Esc 取消`
-                : state.activeReminder
-                  ? `用药提醒：请取出 ${state.activeReminder.slot} 号仓计划药量后，按盒端「✓ 确认」键完成上报`
-                  : "点击仓盖开合 · 点击屏幕配药 · 点击右侧托盘拾取放入 · 拖动旋转"
+              ? pairing.phase === "CONFIRM_OPEN"
+                ? pairing.isRebind
+                  ? "重新配对将允许管理端换绑：请按盒端「✓ 确认」生成二维码，或按「← 返回」取消"
+                  : "开启 180 秒扫码配对：请按盒端「✓ 确认」生成二维码，或按「← 返回」取消"
+                : pairing.phase === "PAIRING_ACTIVE"
+                  ? `等待管理端扫码 · 特征码 ${formatFingerprint(pairing.fingerprint ?? binding.deviceFingerprint)} · 按盒端「← 返回」或 Esc 退出配对`
+                  : pairing.phase === "PAIRING_EXPIRED"
+                    ? "配对二维码已超时：按盒端「✓ 确认」刷新新码，或按「← 返回」退出"
+                    : pairing.phase === "BIND_CELEBRATING"
+                      ? `绑定成功（纪元 #${binding.bindingEpoch ?? 1}）· 六仓导光灯带已反馈`
+                      : binding.status === "UNBOUND"
+                        ? "设备未绑定 · 点击 3D 彩屏或按盒端「✓ 确认」键开启 180 秒扫码配对"
+                        : holdingInfo
+                          ? `已拾取 ${holdingInfo.name}（${formatWeight(holdingInfo.weightGrams)}）· 点击已打开的药仓放入 · 再点托盘或按 Esc 取消`
+                          : state.activeReminder
+                            ? `用药提醒：请取出 ${state.activeReminder.slot} 号仓计划药量后，按盒端「✓ 确认」键完成上报`
+                            : "点击仓盖开合 · 点击屏幕配药 · 点击右侧托盘拾取放入 · 拖动旋转"
               : "按提供的原始效果图展示"}
           </p>
           <p className="sr-only" id="scene-keyboard">

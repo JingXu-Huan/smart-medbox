@@ -12,7 +12,26 @@ import type {
   ServerToDeviceMessage,
 } from "../protocol/websocket";
 import {
+  clearDeviceCredential,
+  loadDeviceCredential,
+  saveDeviceCredential,
+} from "../services/deviceCredentialStore";
+import {
+  DevicePairingApiError,
+  cancelPairingSession,
+  claimDeviceToken,
+  createPairingSession,
+  deriveApiBaseUrlFromWs,
+  deriveWsBaseUrlFromApi,
+  fetchPairingStatus,
+  issueWsTicket,
+  refreshDeviceToken,
+} from "../services/devicePairingApi";
+import {
+  BIND_CELEBRATION_MS,
   demoReducer,
+  getBindingState,
+  getPairingState,
   slotWeightGrams,
   type DemoAction,
   type DemoState,
@@ -33,8 +52,16 @@ import {
 import { formatDecimalGrams } from "../protocol/websocket";
 import { useSharedDemo } from "./useSharedDemo";
 
-const DEFAULT_WS_BASE_URL = "ws://127.0.0.1:8080";
+const DEFAULT_API_BASE_URL = "";
 const DEFAULT_DEVICE_ID = "demo-box-01";
+const PAIRING_POLL_INTERVAL_MS = 1500;
+const JWT_RENEW_THRESHOLD_MS = 24 * 60 * 60 * 1000;
+const CLAIM_RETRY_ATTEMPTS = 3;
+const CLAIM_RETRY_DELAY_MS = 900;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
 
 export interface UseDeviceRuntimeOptions {
   soundEnabled: boolean;
@@ -51,9 +78,17 @@ export function useDeviceRuntime(options: UseDeviceRuntimeOptions) {
   optionsRef.current = options;
 
   const clientRef = useRef<DeviceWebSocketClient | null>(null);
+  // 后端 API 基准地址（默认同源，走 Vite / Nginx 代理，支持跨局域网访问）
+  const apiBaseUrlRef = useRef<string>(DEFAULT_API_BASE_URL);
+  // Proof-of-Possession 领票口令仅驻留内存，绝不写入 DemoState、二维码或 IndexedDB。
+  const pairingClaimTokenRef = useRef<string | null>(null);
+  const pairingRequestInFlightRef = useRef(false);
+  // 设备 72 小时 JWT 仅驻留内存与同源 IndexedDB，绝不进入 React 渲染态或 BroadcastChannel。
+  const deviceJwtRef = useRef<string | null>(null);
+  const deviceJwtExpiresAtRef = useRef<string | null>(null);
   const [wsSnapshot, setWsSnapshot] = useState<WsClientSnapshot>(() => ({
     status: "disconnected",
-    url: `${DEFAULT_WS_BASE_URL}/ws/device/${DEFAULT_DEVICE_ID}`,
+    url: `${deriveWsBaseUrlFromApi(DEFAULT_API_BASE_URL)}/ws/device/${DEFAULT_DEVICE_ID}`,
     deviceId: DEFAULT_DEVICE_ID,
     connectionId: null,
     bindingEpoch: 1,
@@ -259,7 +294,7 @@ export function useDeviceRuntime(options: UseDeviceRuntimeOptions) {
   useEffect(() => {
     const client = new DeviceWebSocketClient(
       {
-        baseUrl: DEFAULT_WS_BASE_URL,
+        baseUrl: deriveWsBaseUrlFromApi(apiBaseUrlRef.current),
         deviceId: DEFAULT_DEVICE_ID,
       },
       {
@@ -288,6 +323,15 @@ export function useDeviceRuntime(options: UseDeviceRuntimeOptions) {
             });
           }
         },
+        onAuthInvalid: () => {
+          deviceJwtRef.current = null;
+          deviceJwtExpiresAtRef.current = null;
+          void clearDeviceCredential();
+          applyAndSync({
+            type: "unbindDevice",
+            notice: "设备授权已过期或已撤销：点击彩屏或按「确认」键重新扫码配对",
+          });
+        },
       },
     );
     clientRef.current = client;
@@ -297,6 +341,110 @@ export function useDeviceRuntime(options: UseDeviceRuntimeOptions) {
       clientRef.current = null;
     };
   }, [applyAndSync, emitProgress, emitStatus, handleServerMessage]);
+
+  const connectWithStoredJwt = useCallback(
+    (deviceId: string, bindingEpoch: number) => {
+      const client = clientRef.current;
+      if (!client || !deviceJwtRef.current) return;
+      client.setBindingEpoch(bindingEpoch);
+      client.connect({
+        baseUrl: deriveWsBaseUrlFromApi(apiBaseUrlRef.current),
+        deviceId,
+        ticketProvider: async () => {
+          const jwt = deviceJwtRef.current;
+          if (!jwt) {
+            throw new DevicePairingApiError(
+              401,
+              "INVALID_DEVICE_TOKEN",
+              "缺少设备 JWT，请重新扫码配对",
+            );
+          }
+          const ticketRes = await issueWsTicket(apiBaseUrlRef.current, jwt);
+          return ticketRes.ticket;
+        },
+      });
+    },
+    [],
+  );
+
+  // 页面刷新后从同源 IndexedDB 恢复有效 72 小时设备 JWT 并通过一次性 ws-ticket 自动重连
+  useEffect(() => {
+    let cancelled = false;
+    void loadDeviceCredential().then((stored) => {
+      if (cancelled || !stored) return;
+      const expMs = Date.parse(stored.expiresAt);
+      if (!Number.isFinite(expMs) || expMs <= Date.now()) {
+        void clearDeviceCredential();
+        return;
+      }
+      deviceJwtRef.current = stored.accessToken;
+      deviceJwtExpiresAtRef.current = stored.expiresAt;
+      applyAndSync({
+        type: "restoreBoundDevice",
+        deviceId: stored.deviceId,
+        bindingEpoch: stored.bindingEpoch,
+        deviceFingerprint: stored.deviceFingerprint,
+      });
+      connectWithStoredJwt(stored.deviceId, stored.bindingEpoch);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [applyAndSync, connectWithStoredJwt]);
+
+  // 72 小时设备 JWT 在到期前 24 小时内自动续期并原子写回 IndexedDB
+  useEffect(() => {
+    let renewing = false;
+    const maybeRenew = async () => {
+      if (renewing) return;
+      const jwt = deviceJwtRef.current;
+      const expiresAt = deviceJwtExpiresAtRef.current;
+      if (!jwt || !expiresAt) return;
+      const remainingMs = Date.parse(expiresAt) - Date.now();
+      if (!Number.isFinite(remainingMs) || remainingMs <= 0 || remainingMs > JWT_RENEW_THRESHOLD_MS) {
+        return;
+      }
+      renewing = true;
+      try {
+        const refreshed = await refreshDeviceToken(apiBaseUrlRef.current, jwt);
+        const binding = getBindingState(stateRef.current);
+        const saved = await saveDeviceCredential({
+          deviceId: refreshed.deviceId,
+          bindingEpoch: refreshed.bindingEpoch,
+          accessToken: refreshed.accessToken,
+          expiresAt: refreshed.expiresAt,
+          deviceFingerprint: binding.deviceFingerprint,
+        });
+        if (saved) {
+          deviceJwtRef.current = refreshed.accessToken;
+          deviceJwtExpiresAtRef.current = refreshed.expiresAt;
+        }
+      } catch (error) {
+        if (error instanceof DevicePairingApiError && error.status === 401) {
+          deviceJwtRef.current = null;
+          deviceJwtExpiresAtRef.current = null;
+          void clearDeviceCredential();
+          clientRef.current?.disconnect();
+          applyAndSync({
+            type: "unbindDevice",
+            notice: "设备授权续期被拒绝（已撤销或换绑），请重新扫码配对",
+          });
+        }
+      } finally {
+        renewing = false;
+      }
+    };
+
+    const interval = window.setInterval(() => void maybeRenew(), 60_000);
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") void maybeRenew();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [applyAndSync]);
 
   // 定时扫描已超服药窗口且未按确认的任务，自动触发漏药上报
   useEffect(() => {
@@ -322,11 +470,283 @@ export function useDeviceRuntime(options: UseDeviceRuntimeOptions) {
     return () => window.clearInterval(timer);
   }, [applyAndSync, emitProgress, emitStatus]);
 
+  // 定时监控 180 秒配对会话过期、轮询服务端配对状态并自动领票上线，以及 1 秒庆祝态收尾
+  const pairingPhase = state.pairing?.phase ?? "IDLE";
+  const pairingSource = state.pairing?.source ?? "backend";
+  const activePairingId = state.pairing?.pairingId ?? null;
+  const pairingExpiresAt = state.pairing?.expiresAt ?? null;
+  const celebrateUntilMs = state.pairing?.celebrateUntilMs ?? null;
+
+  useEffect(() => {
+    if (pairingPhase !== "PAIRING_ACTIVE" || !pairingExpiresAt) return;
+    const expiresMs = Date.parse(pairingExpiresAt);
+    if (!Number.isFinite(expiresMs)) return;
+    const delay = Math.max(0, expiresMs - Date.now());
+    const timer = window.setTimeout(() => {
+      pairingClaimTokenRef.current = null;
+      applyAndSync({ type: "expirePairing" });
+      optionsRef.current.onAudioCues?.(["reject"]);
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [applyAndSync, pairingExpiresAt, pairingPhase]);
+
+  useEffect(() => {
+    if (pairingPhase !== "BIND_CELEBRATING") return;
+    const delay = Math.max(
+      0,
+      (celebrateUntilMs ?? Date.now() + BIND_CELEBRATION_MS) - Date.now(),
+    );
+    const timer = window.setTimeout(() => {
+      applyAndSync({ type: "finishBindCelebration" });
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [applyAndSync, celebrateUntilMs, pairingPhase]);
+
+  const claimWithSerialRetry = useCallback(
+    async (pairingId: string, claimToken: string) => {
+      let lastError: unknown = null;
+      for (let attempt = 1; attempt <= CLAIM_RETRY_ATTEMPTS; attempt++) {
+        try {
+          return await claimDeviceToken(
+            apiBaseUrlRef.current,
+            pairingId,
+            claimToken,
+          );
+        } catch (error) {
+          lastError = error;
+          const status =
+            error instanceof DevicePairingApiError ? error.status : 0;
+          if (status >= 400 && status < 500) {
+            throw error;
+          }
+          if (attempt < CLAIM_RETRY_ATTEMPTS) {
+            await sleep(CLAIM_RETRY_DELAY_MS * attempt);
+          }
+        }
+      }
+      throw lastError;
+    },
+    [],
+  );
+
+  // 轮询 GET /api/v1/device-pairing/sessions/{id}/status，收到 CONFIRMED 后自动 claim + ws-ticket 建连
+  useEffect(() => {
+    if (
+      pairingPhase !== "PAIRING_ACTIVE" ||
+      pairingSource !== "backend" ||
+      !activePairingId
+    ) {
+      return;
+    }
+    let stopped = false;
+    let inFlight = false;
+
+    const pollOnce = async () => {
+      if (stopped || inFlight) return;
+      const claimToken = pairingClaimTokenRef.current;
+      if (!claimToken) return;
+      inFlight = true;
+      try {
+        const res = await fetchPairingStatus(
+          apiBaseUrlRef.current,
+          activePairingId,
+          claimToken,
+        );
+        if (stopped) return;
+
+        if (res.status === "EXPIRED") {
+          pairingClaimTokenRef.current = null;
+          applyAndSync({ type: "expirePairing" });
+          optionsRef.current.onAudioCues?.(["reject"]);
+          return;
+        }
+        if (res.status === "CANCELLED") {
+          pairingClaimTokenRef.current = null;
+          applyAndSync({ type: "cancelPairing", notice: "配对会话已在服务端取消" });
+          return;
+        }
+        if (res.status === "CONFIRMED" || res.status === "CLAIMED") {
+          const claimed = await claimWithSerialRetry(activePairingId, claimToken);
+          stopped = true;
+          const binding = getBindingState(stateRef.current);
+          await saveDeviceCredential({
+            deviceId: claimed.deviceId,
+            bindingEpoch: claimed.bindingEpoch,
+            accessToken: claimed.accessToken,
+            expiresAt: claimed.expiresAt,
+            deviceFingerprint: binding.deviceFingerprint,
+          });
+          deviceJwtRef.current = claimed.accessToken;
+          deviceJwtExpiresAtRef.current = claimed.expiresAt;
+          pairingClaimTokenRef.current = null;
+
+          applyAndSync({
+            type: "completePairing",
+            deviceId: claimed.deviceId,
+            bindingEpoch: claimed.bindingEpoch,
+            patientDisplayName: null,
+            celebrateUntilMs: Date.now() + BIND_CELEBRATION_MS,
+          });
+          optionsRef.current.onAudioCues?.(["confirm"]);
+          connectWithStoredJwt(claimed.deviceId, claimed.bindingEpoch);
+        }
+      } catch (error) {
+        if (stopped) return;
+        const message =
+          error instanceof Error ? error.message : "配对状态查询或领票失败，正在重试";
+        if (error instanceof DevicePairingApiError) {
+          if (error.status === 410 || error.status === 404 || error.status === 401) {
+            pairingClaimTokenRef.current = null;
+            applyAndSync({ type: "setPairingError", message });
+            optionsRef.current.onAudioCues?.(["reject"]);
+            stopped = true;
+            return;
+          }
+        }
+        applyAndSync({ type: "setPairingError", message });
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    const timer = window.setInterval(() => void pollOnce(), PAIRING_POLL_INTERVAL_MS);
+    void pollOnce();
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
+  }, [
+    activePairingId,
+    applyAndSync,
+    claimWithSerialRetry,
+    connectWithStoredJwt,
+    pairingPhase,
+    pairingSource,
+  ]);
+
+  const requestPairingOpen = useCallback(() => {
+    applyAndSync({ type: "requestPairingOpen" });
+    optionsRef.current.onAudioCues?.(["key"]);
+  }, [applyAndSync]);
+
+  const confirmStartPairing = useCallback(() => {
+    if (pairingRequestInFlightRef.current) return;
+    pairingRequestInFlightRef.current = true;
+    const binding = getBindingState(stateRef.current);
+
+    void createPairingSession(apiBaseUrlRef.current, {
+      deviceId: binding.deviceId,
+      deviceKind: binding.deviceKind,
+      deviceModel: binding.deviceModel,
+      slotCount: 6,
+    })
+      .then((created) => {
+        pairingClaimTokenRef.current = created.claimToken;
+        applyAndSync({
+          type: "activatePairing",
+          source: "backend",
+          deviceId: created.deviceId,
+          pairingId: created.pairingId,
+          fingerprint: created.fingerprint,
+          qrPayload: created.qrPayload,
+          shortCode: created.shortCode,
+          expiresAt: created.expiresAt,
+        });
+        optionsRef.current.onAudioCues?.(["key"]);
+      })
+      .catch((error: unknown) => {
+        const message =
+          error instanceof Error
+            ? error.message
+            : "无法向服务端申请配对二维码，请检查后端服务";
+        applyAndSync({ type: "setPairingError", message });
+        optionsRef.current.onAudioCues?.(["reject"]);
+      })
+      .finally(() => {
+        pairingRequestInFlightRef.current = false;
+      });
+  }, [applyAndSync]);
+
+  const cancelPairing = useCallback(() => {
+    const currentPairing = getPairingState(stateRef.current);
+    const claimToken = pairingClaimTokenRef.current;
+    pairingClaimTokenRef.current = null;
+    if (
+      currentPairing.phase === "PAIRING_ACTIVE" &&
+      currentPairing.source === "backend" &&
+      currentPairing.pairingId &&
+      claimToken
+    ) {
+      void cancelPairingSession(
+        apiBaseUrlRef.current,
+        currentPairing.pairingId,
+        claimToken,
+      ).catch(() => {
+        // Best-effort cancellation; local UI exits immediately.
+      });
+    }
+    applyAndSync({ type: "cancelPairing" });
+    optionsRef.current.onAudioCues?.(["key"]);
+  }, [applyAndSync]);
+
+  const simulateBindConfirmed = useCallback(
+    (patientDisplayName = "演示用药人 · 张奶奶") => {
+      const current = stateRef.current;
+      const binding = getBindingState(current);
+      const nextEpoch =
+        binding.status === "BOUND" ? (binding.bindingEpoch ?? 1) + 1 : 1;
+      pairingClaimTokenRef.current = null;
+      applyAndSync({
+        type: "completePairing",
+        deviceId: binding.deviceId,
+        bindingEpoch: nextEpoch,
+        patientDisplayName,
+        celebrateUntilMs: Date.now() + BIND_CELEBRATION_MS,
+      });
+      optionsRef.current.onAudioCues?.(["confirm"]);
+    },
+    [applyAndSync],
+  );
+
+  const unbindDevice = useCallback(() => {
+    pairingClaimTokenRef.current = null;
+    deviceJwtRef.current = null;
+    deviceJwtExpiresAtRef.current = null;
+    void clearDeviceCredential();
+    clientRef.current?.disconnect();
+    applyAndSync({ type: "unbindDevice" });
+  }, [applyAndSync]);
+
   const dispatch = useCallback(
     (action: DemoAction) => {
       const client = clientRef.current;
       const before = stateRef.current;
       const nowIso = new Date().toISOString();
+      const beforePairing = getPairingState(before);
+      const beforeBinding = getBindingState(before);
+
+      // 配对模式按键路由优先于常规服药确认，避免误触换绑或误报服药
+      if (action.type === "key") {
+        if (
+          action.key === "confirm" &&
+          (beforePairing.phase === "CONFIRM_OPEN" ||
+            beforePairing.phase === "PAIRING_EXPIRED")
+        ) {
+          confirmStartPairing();
+          return;
+        }
+        if (action.key === "back" && beforePairing.phase === "PAIRING_ACTIVE") {
+          cancelPairing();
+          return;
+        }
+        if (
+          beforePairing.phase !== "IDLE" ||
+          beforeBinding.status === "UNBOUND"
+        ) {
+          applyAndSync(action);
+          return;
+        }
+      }
 
       // 核心边界：仅按下盒端「确认」键时触发 INTAKE_CONFIRMED 判定
       if (action.type === "key" && action.key === "confirm") {
@@ -458,11 +878,34 @@ export function useDeviceRuntime(options: UseDeviceRuntimeOptions) {
         emitStatus(next, nowIso);
       }
     },
-    [applyAndSync, emitProgress, emitStatus],
+    [applyAndSync, cancelPairing, confirmStartPairing, emitProgress, emitStatus],
   );
 
   const connectWs = useCallback((connectOptions: DeviceWsConnectOptions) => {
-    clientRef.current?.connect(connectOptions);
+    if (connectOptions.baseUrl !== undefined) {
+      apiBaseUrlRef.current = deriveApiBaseUrlFromWs(connectOptions.baseUrl);
+    }
+    const useStoredJwt = !connectOptions.token && Boolean(deviceJwtRef.current);
+    clientRef.current?.connect({
+      ...connectOptions,
+      baseUrl: connectOptions.baseUrl
+        ? deriveWsBaseUrlFromApi(connectOptions.baseUrl)
+        : deriveWsBaseUrlFromApi(apiBaseUrlRef.current),
+      ticketProvider: useStoredJwt
+        ? async () => {
+            const jwt = deviceJwtRef.current;
+            if (!jwt) {
+              throw new DevicePairingApiError(
+                401,
+                "INVALID_DEVICE_TOKEN",
+                "缺少设备 JWT，请重新扫码配对",
+              );
+            }
+            const ticketRes = await issueWsTicket(apiBaseUrlRef.current, jwt);
+            return ticketRes.ticket;
+          }
+        : null,
+    });
   }, []);
 
   const disconnectWs = useCallback(() => {
@@ -724,5 +1167,10 @@ export function useDeviceRuntime(options: UseDeviceRuntimeOptions) {
     markMessageRead,
     ackNextPendingLocally,
     clearLogs,
+    requestPairingOpen,
+    confirmStartPairing,
+    cancelPairing,
+    simulateBindConfirmed,
+    unbindDevice,
   };
 }

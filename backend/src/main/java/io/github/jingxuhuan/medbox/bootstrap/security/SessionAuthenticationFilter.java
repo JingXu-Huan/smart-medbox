@@ -17,7 +17,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.TransactionException;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-/** Registered only in the dedicated stateless auth chain, never as a servlet filter bean. */
+/** Registered only in the dedicated stateless user-Bearer chains, never as a servlet filter bean. */
 final class SessionAuthenticationFilter extends OncePerRequestFilter {
   private final AccountAuthentication authentication;
 
@@ -26,12 +26,20 @@ final class SessionAuthenticationFilter extends OncePerRequestFilter {
   }
 
   @Override
-  protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
-      FilterChain chain) throws ServletException, IOException {
+  protected void doFilterInternal(
+      HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+      throws ServletException, IOException {
     response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+    String method = request.getMethod();
+    if ("OPTIONS".equalsIgnoreCase(method)) {
+      chain.doFilter(request, response);
+      return;
+    }
     String path = request.getServletPath();
-    boolean protectedPath = ("GET".equals(request.getMethod()) && "/api/v1/auth/me".equals(path))
-        || ("POST".equals(request.getMethod()) && "/api/v1/auth/logout".equals(path));
+    boolean protectedPath =
+        ("GET".equals(method) && "/api/v1/auth/me".equals(path))
+            || ("POST".equals(method) && "/api/v1/auth/logout".equals(path))
+            || path.startsWith("/api/v1/device-bindings/");
     if (!protectedPath) {
       chain.doFilter(request, response);
       return;
@@ -52,7 +60,8 @@ final class SessionAuthenticationFilter extends OncePerRequestFilter {
       return;
     }
     var context = SecurityContextHolder.createEmptyContext();
-    context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(actor, null, List.of()));
+    context.setAuthentication(
+        UsernamePasswordAuthenticationToken.authenticated(actor, null, List.of()));
     SecurityContextHolder.setContext(context);
     try {
       chain.doFilter(request, response);

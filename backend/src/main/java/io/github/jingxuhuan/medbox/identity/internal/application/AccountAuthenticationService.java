@@ -1,14 +1,18 @@
 package io.github.jingxuhuan.medbox.identity.internal.application;
 
 import io.github.jingxuhuan.medbox.identity.external.AccountAuthentication;
+import io.github.jingxuhuan.medbox.identity.external.AccountContext;
 import io.github.jingxuhuan.medbox.identity.external.AuthenticatedActor;
+import io.github.jingxuhuan.medbox.identity.external.AuthenticatedLogin;
 import io.github.jingxuhuan.medbox.identity.external.AuthenticationException;
 import io.github.jingxuhuan.medbox.identity.external.AuthenticationException.Code;
 import io.github.jingxuhuan.medbox.identity.external.LoginCommand;
 import io.github.jingxuhuan.medbox.identity.external.LoginSession;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
@@ -19,36 +23,70 @@ import org.springframework.transaction.support.TransactionTemplate;
 class AccountAuthenticationService implements AccountAuthentication {
   private final LoginStrategyRegistry strategies;
   private final AuthenticationStore store;
+  private final ObjectAuthorizationService authorization;
   private final SessionTokens tokens;
   private final Clock clock;
   private final TransactionTemplate transactions;
 
-  AccountAuthenticationService(LoginStrategyRegistry strategies, AuthenticationStore store,
-      SessionTokens tokens, Clock clock,
+  @Autowired
+  AccountAuthenticationService(
+      LoginStrategyRegistry strategies,
+      AuthenticationStore store,
+      ObjectAuthorizationService authorization,
+      SessionTokens tokens,
+      Clock clock,
       @Qualifier("authenticationTransactions") TransactionTemplate transactions) {
     this.strategies = strategies;
     this.store = store;
+    this.authorization = authorization;
     this.tokens = tokens;
     this.clock = clock;
     this.transactions = transactions;
   }
 
+  /** Backward-compatible constructor for unit tests exercising core login/session issuance. */
+  AccountAuthenticationService(
+      LoginStrategyRegistry strategies,
+      AuthenticationStore store,
+      SessionTokens tokens,
+      Clock clock,
+      TransactionTemplate transactions) {
+    this(strategies, store, null, tokens, clock, transactions);
+  }
+
   @Override
   public LoginSession login(LoginCommand command) {
+    return loginWithContext(command).toLoginSession();
+  }
+
+  @Override
+  public AuthenticatedLogin loginWithContext(LoginCommand command) {
     if (command == null) throw new AuthenticationException(Code.INVALID_INPUT);
     LoginStrategy strategy = strategies.get(command.method());
-    LoginSession session = transactions.execute(status -> {
+    AuthenticatedLogin result = transactions.execute(status -> {
       var account = strategy.authenticate(command);
       if (account.isEmpty() || !account.get().active()) return null;
+      var user = account.get();
       var now = clock.instant();
       var expiresAt = now.plus(Duration.ofHours(12));
       String token = tokens.issue();
-      store.createSession(UUID.randomUUID(), account.get(), tokens.digest(token), now, expiresAt);
-      return new LoginSession(token, "Bearer", expiresAt, account.get().id());
+      store.createSession(UUID.randomUUID(), user, tokens.digest(token), now, expiresAt);
+      AccountContext context = authorization != null
+          ? authorization.assembleContext(user.id(), user.displayName())
+          : new AccountContext(user.id(), user.displayName(), List.of(), List.of(), List.of());
+      return new AuthenticatedLogin(
+          token,
+          "Bearer",
+          expiresAt,
+          user.id(),
+          context.displayName(),
+          context.roles(),
+          context.permissions(),
+          context.patients());
     });
     // Failure counters must commit before an authentication exception is returned to the caller.
-    if (session == null) throw new AuthenticationException(Code.INVALID_CREDENTIALS);
-    return session;
+    if (result == null) throw new AuthenticationException(Code.INVALID_CREDENTIALS);
+    return result;
   }
 
   @Override

@@ -83,3 +83,25 @@ HTTP：POST /api/v1/auth/login/password 接受仅含 username/password 的 JSON�
 V5 的 app_role、app_permission、role_permission、user_role_assignment 描述功能权限和可撤销分配；同一用户可同时持有多个角色，功能权限取有效角色并集。权限目录不授予数据范围：应用用例仍须查询当前本人或 ACTIVE 监护关系，并由 device 公开契约校验设备当前归属。平台范围的跨患者运维能力未设计，MANAGER 不得隐式绕过。
 
 用户与角色、角色与权限均为逻辑 ID 关联；服务端对分配、撤销、账号状态、权限变更逐次查询并协调并发。角色权限调整或分配/撤销必须校验操作者权限、角色/权限/账号存在且状态有效、默认 USER 权限不超出 MANAGER；数据库只负责本表唯一、非空和 CHECK。不得写入临时缓存的授权结论。V5 不给任何旧账号赋角色或创造首个管理员；可信开通与防自授流程未实现前保持拒绝。详细权限集合、引导和并发边界见 [方案](../../../../../../../../../docs/management-device-design.md)。
+
+## 管理端登录上下文扩展（IDN-R16/17，ADR-017，待实现）
+
+保持 ADR-011 的登录请求、Bearer 传递、12 小时绝对有效期、错误和原有响应字段。当前源码登录只返回 `accessToken`、`tokenType`、`expiresAt`、`actorId`，`/me` 只返回 `actorId`、`sessionId`、`displayName`；以下为向两个响应追加字段的目标，不是现有能力：
+
+```json
+{
+  "actorId": "00000000-0000-4000-8000-000000000001",
+  "displayName": "示例用户",
+  "roles": [{ "code": "MANAGER", "displayName": "管理用户" }],
+  "permissions": ["device.bind", "device.read"],
+  "patients": [{ "patientId": "00000000-0000-4000-8000-000000000001", "displayName": "示例用户", "relationship": "SELF" }]
+}
+```
+
+上述为两种响应共有的新增/共有上下文字段示例；登录响应还含现有 `accessToken`、`tokenType`、`expiresAt`，`/me` 还含现有 `sessionId`，`/me` 不返回令牌。字段均必填：`roles`、`permissions`、`patients` 在无结果时为空数组；`relationship` 为 `SELF` 或 `GUARDIAN`，同一 patientId 去重且本人优先标 `SELF`。仅返回展示必需的患者 ID、展示名和关系类型，不返回病情、处方或设备信息；示例数据均为合成数据。角色及权限只汇总未撤销分配、启用角色和启用权限；用药人仅为 ACTIVE 本人及当前 ACTIVE 监护关系指向的 ACTIVE 账号，列表不包含其他对象。结果按稳定标识排序，供界面展示，不是授权证明。
+
+应用层通过 identity 模块内端口查询 V3 的账号/监护关系及 V5 的角色与权限，组合不可变 DTO，不跨模块读表。登录签发及上下文读取同一认证事务：任一步失败整体回滚，不向客户端返回部分成功或留下可用会话；原有失败计数需按 ADR-011 在认证失败时提交。`/me` 从已认证 principal 取 actorId/sessionId，再重新查询当前上下文；查询失败返回稳定 503，不以空列表伪装成功。成功响应 `Cache-Control: no-store`，不输出令牌、密码或完整授权列表到日志。
+
+角色或监护关系可能在响应后改变，后续配对预检及确认各自验证当前 Bearer、当前 `device.bind` 和指定 patientId 的本人/ACTIVE 监护授权；确认事务还需按业务授权并发规则协调撤销。不得以登录快照、客户端选择或隐藏按钮作为授权。未来业务安全链须显式覆盖目标路由并传递可信 actor，不能仅复用目前只匹配 `/api/v1/auth/**` 的过滤器；未完成前默认拒绝。管理端入口规则见 [前端设计](../../../../../../../../../docs/frontend.md#管理端登录上下文与扫码门禁待实现)。
+
+本扩展预期复用现有表，不在此决定 V7 的迁移演进，也不改写既有迁移；新配对协议和迁移调整独立设计。V5/V7 均只有迁移源码，无执行或验证证据。

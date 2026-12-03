@@ -19,6 +19,10 @@ PostgreSQL 是业务事实来源。V1 建立基础表，V2 移除物理外键，
 | identity | guardianship | patientId、guardianId、PENDING/ACTIVE/REVOKED；禁止自我代办，同一组合最多一条 ACTIVE |
 | identity | app_role、app_permission、role_permission、user_role_assignment | V5 功能角色、权限目录、映射与分配历史；不自动授权账号 |
 | device | device_binding | V5 的设备/用药人绑定历史及当前绑定唯一约束 |
+| device | device_auth_session | V7 可撤销的设备授权会话；与用户登录会话分离 |
+| device | device_pairing_code | V7 历史单向配对码摘要（保留迁移，不用于新扫码流程） |
+| device | device_pairing_session | V8 盒端发起的 180 秒动态二维码配对会话、确认幂等键与有限时可重试领票状态 |
+| device | device_ws_ticket | V8 基于设备 JWT 换取的 30 秒一次性 WebSocket 握手票据摘要 |
 | device | device | 稳定设备 ID、当前绑定对象、bindingEpoch、已应用版本 |
 | device | message_outbox | 设备消息待投递队列；发布计划时与版本同事务入队 |
 | prescription | plan_version | 每设备/纪元/版本唯一，含 IANA 时区、有效区间和 JSON 快照；应用保证已发布快照不可变 |
@@ -149,4 +153,38 @@ MedicationPlanCandidate 与校验结果 DTO 仍为内存候选。原文证据及
 
 ## V7：设备授权会话与配对码（迁移源码，未执行）
 
-`device_auth_session` 保存独立的设备授权会话、设备及绑定纪元、开通操作者、撤销信息；每设备最多一条未撤销会话，和用户登录 `auth_session` 分离。`device_pairing_code` 保存一次性配对码摘要、设备/绑定纪元、签发人、五分钟内的有效期、消费时间及对应授权会话 ID；不存 JWT 或配对码原文。签发、单次消费、替换/撤销会话及绑定一致性均须应用层事务保证，V7 不自动配对或发放令牌。计划版本继续使用 V1 的 `(device_id, binding_epoch, version)` 唯一约束，不改历史迁移。
+迁移文件：[V7__device_authorization_session.sql](../backend/src/main/resources/db/migration/V7__device_authorization_session.sql)。V7 在 V1–V6 之后追加，不修改旧迁移，不回填用户或设备数据，不创建默认设备会话、配对码或 JWT。
+
+### device_auth_session
+
+| 字段 | 语义与约束 |
+| --- | --- |
+| `id` | UUID 主键；设备 JWT 中 `sid` 对应的设备授权会话 ID，和用户 `auth_session` 分离 |
+| `device_id` / `binding_epoch` | 设备 ID 和签发时绑定纪元；ID 符合设备格式，纪元大于 0，均为逻辑关联 |
+| `created_by` / `created_at` | 开通操作者 ID / 创建时间；应用负责验证操作者和绑定 |
+| `revoked_at` / `revoked_by` / `revocation_reason` | 未撤销时均为空；撤销时记录不早于创建的时间和非空原因，`revoked_by` 可以为空，适用于系统触发的撤销 |
+
+部分唯一索引保证每台设备最多一条**未撤销**会话；它不表示 JWT 仍有效，JWT 的 72 小时有效期由令牌验证负责。换绑或重新配对时，应用须在事务中撤销旧会话并维护当前绑定。
+
+### device_pairing_code
+
+| 字段 | 语义与约束 |
+| --- | --- |
+| `id` | UUID 主键 |
+| `device_id` / `binding_epoch` / `issued_by` | 目标设备、签发时绑定纪元和签发用户 ID，均由应用校验 |
+| `code_digest` | 唯一的 64 位小写十六进制 SHA-256 摘要，不存配对码原文 |
+| `created_at` / `expires_at` | 创建与过期时间；到期晚于创建，且不超过创建后五分钟 |
+| `consumed_at` / `session_id` | 消费时间和新设备会话 ID 同时为空或同时有值；消费时间必须在有效期内 |
+| `revoked_at` | 可空；有值时不能早于创建时间 |
+
+数据库约束不自动判断当前时间、校验逻辑关联或执行单次消费；应用须在同一事务中重新校验配对码状态、设备当前绑定和签发人的当前授权，并通过锁或条件更新防止并发消费。JWT 和配对码原文均不入库或日志。V7 迁移不实现配对、JWT 签发/续期、WebSocket 认证或撤销用例。
+
+V1 的 `(device_id, binding_epoch, version)` 计划版本唯一约束保留；设备认证细节见 [设备鉴权设计](device-authentication-design.md)。迁移、约束测试及业务联调尚未执行。
+
+## V8：盒端扫码配对会话与一次性 WS 票据（迁移源码，待真实 PostgreSQL 验证）
+
+迁移文件：[V8__device_qr_pairing_session.sql](../backend/src/main/resources/db/migration/V8__device_qr_pairing_session.sql)。保留 V1–V7 原文与 `device_auth_session`，不建重复的 `device_credential` 表，不引入物理外键（CONST-10）：
+
+- **`device` 扩展列**：新增可空 `device_kind (VIRTUAL|HARDWARE)`、`device_model`、`device_fingerprint (8位大写Hex)` 以及带默认值的 `slot_count (6)`、`status (ACTIVE|DISABLED)`，兼容 V1 旧行；匿名开码不写入 `device`，由管理端 `confirm` 原子事务建档/校验。
+- **`device_pairing_session`**：保存设备特征、配对挑战/短口令/领取令牌的 SHA-256 摘要（不存明文）、180 秒有效期、状态机（`PENDING|CONFIRMED|CLAIMED|EXPIRED|CANCELLED`）、确认人/目标患者/`confirm_idempotency_key`（配合 `(confirmed_by, confirm_idempotency_key)` 局部唯一索引保证重试幂等）、确认绑定与纪元、`claim_expires_at`（支持有限时窗口内串行重领防丢包）以及逻辑关联 V7 的 `claimed_session_id`。
+- **`device_ws_ticket`**：保存 30 秒一次性 WebSocket 握手票据 SHA-256 摘要、`device_id`、`session_id`（逻辑指向 `device_auth_session.id`）、`binding_epoch`、`expires_at` 与 `consumed_at`，握手时单次原子消费。

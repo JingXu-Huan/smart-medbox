@@ -30,3 +30,7 @@ LoginSession(accessToken, tokenType, expiresAt, actorId) 是唯一允许返回�
 调用方：`device`、`prescription`、`event`、`inventory`、`report`、`agent`、`notification`。
 
 待实现接口在落代码前补齐必填/可空字段、分页、来源、幂等键与稳定失败语义；不提前承诺 HTTP 路径或错误码文本。
+
+## 管理端上下文契约（待实现，IDN-R16/17）
+
+在现有 `LoginSession` 的成功响应中追加 `displayName`、`roles`、`permissions`、`patients`；`/me` 保留原 `AuthenticatedActor` 字段并返回相同上下文字段。登录响应是唯一含原始用户令牌的响应，其他 DTO 不含令牌。上下文字段的结构、空列表与范围见 [模块设计](../design.md#管理端登录上下文扩展idn-r1617adr-017待实现)。实现可使用只读组合 DTO 及独立查询用例，但 `AuthenticatedActor` 不携带授权断言，跨模块不返回内部实体；后续设备用例必须通过 identity.external 的当前权限和对象授权契约复核，接口失败默认拒绝。

@@ -11,7 +11,10 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import {
   describeSlot,
   feedbackCues,
+  formatFingerprint,
   formatWeight,
+  getBindingState,
+  getPairingState,
   medicineCatalog,
   medicineKinds,
   slotIds,
@@ -341,46 +344,86 @@ export function MedboxScene({
     let frame = 0,
       lastFrame = performance.now(),
       lastScreenState: DemoState | null = null,
-      lastMinute = "";
+      lastMinute = "",
+      lastPairingSec = -1;
     const render = (now: number) => {
       const elapsed = Math.min((now - lastFrame) / 1000, 1);
       lastFrame = now;
       const lidEase = 1 - Math.exp(-10.5 * elapsed);
       const keyEase = 1 - Math.exp(-30 * elapsed);
       const s = current.current.state;
-      const minute = new Date().toLocaleTimeString("zh-CN", {
+      const wallNowMs = Date.now();
+      const binding = getBindingState(s);
+      const pairing = getPairingState(s);
+      const pairingSec =
+        pairing.phase === "PAIRING_ACTIVE" ? Math.floor(wallNowMs / 1000) : -1;
+      const minute = new Date(wallNowMs).toLocaleTimeString("zh-CN", {
         hour: "2-digit",
         minute: "2-digit",
       });
-      if (lastScreenState !== s || minute !== lastMinute) {
+      if (
+        lastScreenState !== s ||
+        minute !== lastMinute ||
+        pairingSec !== lastPairingSec
+      ) {
         if (lastScreenState !== s) syncSlotPills(s);
-        drawDeviceScreen(screenContext, s, minute);
+        drawDeviceScreen(screenContext, s, minute, wallNowMs);
         screenTexture.needsUpdate = true;
         lastScreenState = s;
         lastMinute = minute;
+        lastPairingSec = pairingSec;
       }
+      const celebrating =
+        pairing.phase === "BIND_CELEBRATING" &&
+        (pairing.celebrateUntilMs === null ||
+          wallNowMs < pairing.celebrateUntilMs);
+      const suppressSlotHighlight =
+        !celebrating &&
+        (pairing.phase !== "IDLE" || binding.status === "UNBOUND");
       const remindPulse = reduced.matches
         ? 1
         : 0.72 + 0.48 * Math.sin(now * 0.006);
+      const celebratePulse = reduced.matches
+        ? 1
+        : 0.8 + 0.35 * Math.sin(now * 0.012);
       slotIds.forEach((slot, i) => {
-        const active = s.selected === slot;
-        const reminding = s.activeReminder?.slot === slot;
-        const lit = active || reminding;
+        const active = !suppressSlotHighlight && s.selected === slot;
+        const reminding = !suppressSlotHighlight && s.activeReminder?.slot === slot;
+        const lit = celebrating || active || reminding;
         slotGlows[i].band.color.setHex(
-          reminding ? 0xffdfa8 : active ? 0xfff3dc : 0xd3c2a9,
+          celebrating
+            ? 0xfff3dc
+            : reminding
+              ? 0xffdfa8
+              : active
+                ? 0xfff3dc
+                : 0xd3c2a9,
         );
-        slotGlows[i].band.emissiveIntensity = reminding
-          ? 2.2 * remindPulse
-          : active
-            ? 1.65
-            : 0;
+        slotGlows[i].band.emissive.setHex(celebrating ? 0xfff1d6 : 0xffbd63);
+        slotGlows[i].band.emissiveIntensity = celebrating
+          ? 2.4 * celebratePulse
+          : reminding
+            ? 2.2 * remindPulse
+            : active
+              ? 1.65
+              : 0;
         slotGlows[i].halo.visible = lit;
         const target = s.slots[slot].open ? -1.75 : 0;
         pivots[i].rotation.x = reduced.matches
           ? target
           : THREE.MathUtils.lerp(pivots[i].rotation.x, target, lidEase);
-        lamps[i].emissiveIntensity = s.slots[slot].open ? 3.2 : 0;
-        wellLights[i].intensity = s.slots[slot].open ? 1.2 : 0;
+        lamps[i].emissive.setHex(celebrating ? 0xfff4de : 0xffd79a);
+        lamps[i].emissiveIntensity = celebrating
+          ? 2.8 * celebratePulse
+          : s.slots[slot].open
+            ? 3.2
+            : 0;
+        wellLights[i].color.setHex(celebrating ? 0xfff5e2 : 0xffd9aa);
+        wellLights[i].intensity = celebrating
+          ? 1.1 * celebratePulse
+          : s.slots[slot].open
+            ? 1.2
+            : 0;
         lids[i].emissiveIntensity =
           (hover?.type === "toggle" && hover.slot === slot) || active
             ? 0.025
@@ -433,7 +476,15 @@ export function MedboxScene({
         hovered?.type === "key"
           ? (deviceKeys.find((item) => item.key === hovered.key)?.label ?? "")
           : hovered?.type === "screen"
-            ? `点击设置 ${s.selected}号药仓装填药物`
+            ? pairing.phase === "PAIRING_ACTIVE"
+              ? "点击展开/查看扫码配对二维码"
+              : pairing.phase === "PAIRING_EXPIRED"
+                ? "点击刷新 180 秒配对二维码"
+                : pairing.phase === "CONFIRM_OPEN"
+                  ? "按盒端「✓ 确认」键开启配对，按「← 返回」取消"
+                  : binding.status === "UNBOUND"
+                    ? "点击开启 180 秒扫码配对"
+                    : `点击设置 ${s.selected}号药仓装填药物`
             : hovered?.type === "toggle"
               ? `${hovered.slot}号药仓 · 点击开合`
               : hovered?.type === "pick"
@@ -499,6 +550,16 @@ export function MedboxScene({
           <p>本地演示：三维视图暂不可用，可在此操作药仓。</p>
           <p role="status">
             {describeSlot(state)}。{state.notice}
+          </p>
+          <p>
+            设备状态：
+            {getBindingState(state).status === "UNBOUND"
+              ? "未绑定"
+              : `已绑定（纪元 #${getBindingState(state).bindingEpoch ?? 1}）`}
+            · 特征码 {formatFingerprint(getBindingState(state).deviceFingerprint)}
+            {getPairingState(state).phase !== "IDLE"
+              ? ` · 配对阶段：${getPairingState(state).phase}`
+              : ""}
           </p>
           <p>
             活跃用药计划（{summarizeActivePlan(state.activePlan).badge}）：
